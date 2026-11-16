@@ -119,6 +119,7 @@ fun RoomsScreen(
     onUpdateRoom: (Room) -> Unit,
     onDeleteRoom: (Room) -> Unit,
     onMoveRoom: (Room, Int) -> Unit,
+    onReorderRooms: (List<UUID>) -> Unit = {},
 ) {
     var selectedId by rememberSaveable(initialRoomId) { mutableStateOf(initialRoomId?.toString()) }
     var editing by rememberSaveable { mutableStateOf(false) }
@@ -135,7 +136,7 @@ fun RoomsScreen(
             editing -> EditRooms(state, onDone = { editing = false }, onAdd = { creating = true }, onEdit = { dialogRoom = it }, onDelete = { deleting = it }, onMove = onMoveRoom)
             selected == null -> NoRooms { creating = true }
             else -> {
-                RoomsHeader(state.rooms, selected.room.id, state.lightsOn) { selectedId = it.toString() }
+                RoomsHeader(state.rooms, selected.room.id, state.lightsOn, onReorderRooms) { selectedId = it.toString() }
                 RoomRow(selected, onGroupAction, onEdit = { editing = true })
                 if (selected.devices.isEmpty()) {
                     Text(stringResource(R.string.room_devices_empty_text), color = SkyTextSoft, fontSize = 16.sp, modifier = Modifier.padding(start = 20.dp))
@@ -174,7 +175,7 @@ fun RoomsScreen(
  * jede Taste wie ein Haushaltsgerät aufgebaut (Ring oben, Name und Zustand darunter), die gewählte weiß.
  */
 @Composable
-private fun RoomsHeader(rooms: List<RoomSummary>, selected: UUID, lightsOn: Int, onPick: (UUID) -> Unit) {
+private fun RoomsHeader(rooms: List<RoomSummary>, selected: UUID, lightsOn: Int, onReorder: (List<UUID>) -> Unit, onPick: (UUID) -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(start = 12.dp),
         verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(20.dp),
@@ -186,45 +187,19 @@ private fun RoomsHeader(rooms: List<RoomSummary>, selected: UUID, lightsOn: Int,
                 style = SkyTextStyle, color = SkyTextSoft, fontSize = 17.sp, lineHeight = 22.sp, maxLines = 2, modifier = Modifier.padding(top = 8.dp),
             )
         }
-        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { RoomTabs(rooms, selected, onPick) }
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { RoomTabs(rooms, selected, onPick, onReorder) }
     }
 }
 
 /** Raumleiste: Glasschiene mit Tasten; passen nicht alle, wischt sie waagrecht und Pfeile springen weiter. */
 @Composable
-private fun RoomTabs(rooms: List<RoomSummary>, selected: UUID, onPick: (UUID) -> Unit) {
-    val list = rememberLazyListState()
-    val scope = rememberCoroutineScope()
-    val index = rooms.indexOfFirst { it.room.id == selected }
-    // Aus der Übersicht geöffnet: gewählten Raum ins Bild holen, falls er außerhalb liegt
-    LaunchedEffect(index) {
-        if (index < 0) return@LaunchedEffect
-        val info = list.layoutInfo
-        val item = info.visibleItemsInfo.firstOrNull { it.index == index }
-        if (item == null || item.offset < 0 || item.offset + item.size > info.viewportEndOffset) list.animateScrollToItem(index)
-    }
-    val desc = stringResource(R.string.room_choose)
-    Box {
-        LazyRow(
-            state = list,
-            modifier = Modifier.semantics { contentDescription = desc }.clip(RoundedCornerShape(36.dp)).background(Color.White.copy(alpha = 0.14f))
-                .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(36.dp)),
-            contentPadding = PaddingValues(6.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            items(rooms, key = { it.room.id }) { r -> RoomTab(r, r.room.id == selected) { onPick(r.room.id) } }
-        }
-        if (list.canScrollBackward) {
-            StripArrow(Icons.Outlined.ChevronLeft, Modifier.align(Alignment.CenterStart).offset(x = (-12).dp)) {
-                scope.launch { list.animateScrollToItem((list.firstVisibleItemIndex - 3).coerceAtLeast(0)) }
-            }
-        }
-        if (list.canScrollForward) {
-            StripArrow(Icons.Outlined.ChevronRight, Modifier.align(Alignment.CenterEnd).offset(x = (-6).dp)) {
-                scope.launch { list.animateScrollToItem((list.firstVisibleItemIndex + 3).coerceAtMost(rooms.lastIndex)) }
-            }
-        }
-    }
+private fun RoomTabs(rooms: List<RoomSummary>, selected: UUID, onPick: (UUID) -> Unit, onReorder: (List<UUID>) -> Unit) {
+    val byId = rooms.associateBy { it.room.id.toString() }
+    // Reihenfolge der Räume gilt überall (Übersicht, Bearbeiten) – deshalb in der Datenbank, nicht nur in der Leiste
+    app.raum.ui.components.GlassTabStrip(
+        rooms.map { it.room.id.toString() }, selected.toString(), stringResource(R.string.room_choose),
+        onReorder = { keys -> onReorder(keys.mapNotNull { k -> byId[k]?.room?.id }) },
+    ) { k, on -> byId[k]?.let { r -> RoomTab(r, on) { onPick(r.room.id) } } }
 }
 
 private val TabInk = Color(0xFF10131F)
@@ -275,15 +250,6 @@ private fun RoomRing(r: RoomSummary, on: Boolean) {
             Box(Modifier.align(Alignment.TopEnd).offset(x = 2.dp, y = (-2).dp).size(14.dp).clip(CircleShape).background(Color.White).padding(2.dp).clip(CircleShape).background(Color(0xFFE5484D)))
         }
     }
-}
-
-@Composable
-private fun StripArrow(icon: ImageVector, modifier: Modifier, onClick: () -> Unit) {
-    val g = LocalGlass.current
-    Box(
-        modifier.size(56.dp).shadow(10.dp, CircleShape).clip(CircleShape).background(g.glassSolid).clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) { Icon(icon, null, Modifier.size(28.dp), tint = g.ink) }
 }
 
 /**

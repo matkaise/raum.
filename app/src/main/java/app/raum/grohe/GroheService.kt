@@ -5,6 +5,10 @@ import app.raum.R
 import app.raum.diagnostics.EventLog
 import app.raum.diagnostics.LogCategory
 import app.raum.i18n.Strings
+import app.raum.platform.network.NetworkSignals
+import app.raum.platform.network.awaitInternet
+import app.raum.platform.network.pause
+import app.raum.platform.network.retryDelayMs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -65,6 +69,7 @@ class GroheService(
     private val log: EventLog,
     private val strings: Strings,
     private val clock: Clock = Clock.systemUTC(),
+    private val network: NetworkSignals = NetworkSignals.AlwaysUp,
 ) {
     private val _state = MutableStateFlow(GroheState(mode = settings.mode.value, signedIn = auth.signedIn))
     val state: StateFlow<GroheState> = _state.asStateFlow()
@@ -86,12 +91,17 @@ class GroheService(
                 }
                 backend = b
                 if (b == null) return@collectLatest
-                // Abfrage alle 10 min; „nudge“ holt sofort (nach dem Zapfen, beim Öffnen der Seite)
+                // Nach dem Neustart erst WLAN und richtige Uhrzeit abwarten – sonst scheitert die erste Abfrage
+                network.awaitInternet()
+                // Abfrage alle 10 min; „nudge“ holt sofort (nach dem Zapfen, beim Öffnen der Seite).
+                // Fehler: bald erneut, statt 10 min ohne Geräte; kehrt das Netz zurück, sofort.
                 nudge.collectLatest {
+                    var failures = 0
                     while (true) {
                         refresh(b)
-                        if (_state.value.needsReauth) return@collectLatest
-                        delay(POLL_MS)
+                        val s = _state.value
+                        failures = if (s.error != null) failures + 1 else 0
+                        network.pause(retryDelayMs(failures, s.needsReauth, POLL_MS))
                     }
                 }
             }
@@ -106,7 +116,7 @@ class GroheService(
         } catch (c: CancellationException) {
             throw c
         } catch (e: GroheException) {
-            if (e.kind == GroheException.Kind.AUTH && auth.needsReauth) log.warning(LogCategory.SYSTEM, strings.get(R.string.grohe_log_reauth))
+            if (e.kind == GroheException.Kind.AUTH && auth.needsReauth && !_state.value.needsReauth) log.warning(LogCategory.SYSTEM, strings.get(R.string.grohe_log_reauth))
             _state.update { it.copy(loading = false, error = e, needsReauth = auth.needsReauth) }
         } catch (e: Exception) {
             _state.update { it.copy(loading = false, error = GroheException(GroheException.Kind.NETWORK, e.message)) }

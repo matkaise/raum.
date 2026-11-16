@@ -93,6 +93,8 @@ val appModule = module {
     single { EventLog(sink = get<PersistentEventLog>()) }
     single { UiMessageBus() }
     single { SettingsStore(androidContext()) }
+    single { app.raum.data.preferences.TabOrderStore(androidContext()) }
+    single<app.raum.data.preferences.TabOrders> { get<app.raum.data.preferences.TabOrderStore>() }
     single { LocaleController(get<SettingsStore>().language) }
     single<Strings> { AndroidStrings(androidContext(), get()) }
 
@@ -100,7 +102,7 @@ val appModule = module {
     // Beide starten leer; bekannte Geräte stellt CoreStartup aus der Datenbank wieder her (resume).
     single<MatterController> {
         when (get<SettingsStore>().matterMode) {
-            MatterMode.MATTER -> ChipMatterController(androidContext(), get(), SecurePrefsStore(androidContext()), get(), get())
+            MatterMode.MATTER -> ChipMatterController(androidContext(), get(), SecurePrefsStore(androidContext()), get(), get(), network = get())
             MatterMode.SIMULATION -> MockMatterController(scope = get(), seed = emptyList(), fabricStore = SecurePrefsStore(androidContext()), credentials = get())
         }
     }
@@ -149,7 +151,7 @@ val appModule = module {
 
     // --- Stabilisierung (M7) ---
     single { BackupService(get(), get(), get(), get(), get()) }
-    single { ResetService(androidContext(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
+    single { ResetService(androidContext(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get<app.raum.data.preferences.TabOrderStore>()) }
     single { UpdateInstaller(androidContext(), get(), get()) }
 
     // --- Erstinbetriebnahme ---
@@ -157,7 +159,11 @@ val appModule = module {
     single { UiRequests() }
     single { NetworkController(androidContext(), get()) }
     // --- Thread und neue Geräte (M6) ---
-    single { NetworkCredentialStore(KeystoreSecretStore(androidContext()), SecurePrefsStore(androidContext())) }
+    // Ein gemeinsamer Zugangsdatenspeicher für alle Dienste (ein Keystore-Schlüssel, ein Cache)
+    single<app.raum.security.SecretStore> { KeystoreSecretStore(androidContext()) }
+    // Netz und Uhr nach dem Booten – Cloud-Dienste und Matter warten darauf, statt ins Leere zu laufen
+    single<app.raum.platform.network.NetworkSignals> { app.raum.platform.network.AndroidNetworkSignals(androidContext(), get()) }
+    single { NetworkCredentialStore(get(), SecurePrefsStore(androidContext())) }
     single { BluetoothAccess(androidContext(), get()) }
     single<BorderRouterDiscovery> { NsdBorderRouterDiscovery(androidContext(), get()) }
     single { ThreadService(androidContext(), get(), get(), get(), get(), get(), get()) }
@@ -189,15 +195,27 @@ val appModule = module {
     single { app.raum.data.geo.PlaceSearch(get(), UrlConnectionHttp(timeoutMs = 5_000), "raum-panel/${BuildConfig.VERSION_NAME}") }
     // Home Connect (Bosch/Siemens-Hausgeräte über die BSH-Cloud, freiwillig – ab Werk aus). Tokens im Keystore.
     single { HcPrefs(androidContext()) }
-    single { HcAuth(KeystoreSecretStore(androidContext()), UrlConnectionHcHttp(), builtInSecret = BuildConfig.HC_CLIENT_SECRET) }
+    single { HcAuth(get(), UrlConnectionHcHttp(), builtInSecret = BuildConfig.HC_CLIENT_SECRET) }
     single { HcBudget(get<HcPrefs>()) }
     // Grohe Blue (inoffizielle Grohe-Cloud, freiwillig – ab Werk aus). Tokens im Keystore.
-    single { GroheAuth(KeystoreSecretStore(androidContext()), UrlConnectionHcHttp()) }
+    single { GroheAuth(get(), UrlConnectionHcHttp()) }
     single {
         GroheService(
             settings = GrohePrefs(androidContext()), auth = get(),
             cloud = GroheCloudBackend(get(), UrlConnectionHcHttp()),
-            log = get(), strings = get(),
+            log = get(), strings = get(), network = get(),
+        )
+    }
+    // MOVA-Saug- und Mähroboter (inoffizielle MOVA-Cloud, freiwillig – ab Werk aus). Nur das Refresh-Token im Keystore.
+    single { app.raum.mova.MovaAuth(get(), UrlConnectionHcHttp()) }
+    single {
+        app.raum.mova.MovaService(
+            settings = app.raum.mova.MovaPrefs(androidContext()), auth = get(),
+            cloud = app.raum.mova.MovaCloudBackend(
+                get(), UrlConnectionHcHttp(),
+                debugDir = if (BuildConfig.DEBUG) java.io.File(androidContext().filesDir, "mova_debug") else null,
+            ),
+            log = get(), strings = get(), network = get(),
         )
     }
     single {
@@ -206,7 +224,7 @@ val appModule = module {
         HomeConnectService(
             settings = get<HcPrefs>(), auth = get(), budget = get(),
             cloud = HcCloudBackend(get(), UrlConnectionHcHttp(), get(), language),
-            language = language, log = get(), strings = get(), builtInClientId = BuildConfig.HC_CLIENT_ID,
+            language = language, log = get(), strings = get(), builtInClientId = BuildConfig.HC_CLIENT_ID, network = get(),
         )
     }
 
@@ -220,7 +238,7 @@ val appModule = module {
         )
     }
 
-    single { CoreStartup(get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
+    single { CoreStartup(get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
 
     single { DeviceService(get(), get(), get(), get(), get(), get()) }
     single { SceneRunner(get(), get(), get(), get()) }

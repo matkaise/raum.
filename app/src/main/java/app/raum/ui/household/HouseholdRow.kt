@@ -25,11 +25,13 @@ import app.raum.R
 import app.raum.ui.theme.LocalGlass
 import app.raum.ui.theme.glass
 
-/** Geräte für „Gerade aktiv“ auf der Übersicht (Home Connect und Grohe, nur eingeschaltete Dienste). */
+/** Geräte für „Gerade aktiv“ auf der Übersicht (Home Connect, Grohe und MOVA, nur eingeschaltete Dienste). */
 @Composable
-fun rememberHouseholdGlance(st: app.raum.homeconnect.HomeConnectState, service: app.raum.homeconnect.HomeConnectService, gs: app.raum.grohe.GroheState): List<HouseholdEntry> {
+fun rememberHouseholdGlance(
+    st: app.raum.homeconnect.HomeConnectState, service: app.raum.homeconnect.HomeConnectService, gs: app.raum.grohe.GroheState, ms: app.raum.mova.MovaState,
+): List<HouseholdEntry> {
     val now = rememberNow()
-    return householdEntries(st, gs, service, now, onlyActive = true)
+    return householdEntries(st, gs, ms, service, now, onlyActive = true)
 }
 
 /** Wie viele Geräte die Leiste zeigt; der Rest steht als „+n“ daneben. */
@@ -75,7 +77,8 @@ fun HouseholdGlanceCard(entries: List<HouseholdEntry>, modifier: Modifier, onOpe
                     Text(
                         e.summary.status, color = if (e.summary.calm) g.soft else statusColor(e.summary),
                         fontSize = 11.sp, fontWeight = if (e.summary.calm) FontWeight.Normal else FontWeight.SemiBold,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 4.dp),
+                        // zwei Zeilen: „In der Station“, „Startet um 14:30“ passen sonst nicht unter den Ring
+                        maxLines = 2, lineHeight = 13.sp, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 4.dp),
                     )
                 }
             }

@@ -5,6 +5,14 @@ import java.net.InetAddress
 /** Zustand der Thread-Schnittstelle eines Border Routers (MeshCoP „sb“, Bits 3–4). */
 enum class ThreadInterfaceState { UNKNOWN, NOT_INITIALIZED, INACTIVE, ACTIVE }
 
+/** Hersteller-Ökosysteme mit eigenem Thread-Netz und eigener App. */
+enum class Ecosystem(internal val vendors: List<String>) {
+    APPLE(listOf("apple")),
+    GOOGLE(listOf("google", "nest")),
+    AMAZON(listOf("amazon", "eero")),
+    SAMSUNG(listOf("samsung", "smartthings")),
+}
+
 /** Ein im Netz gefundener Thread Border Router (DNS-SD `_meshcop._udp`, Thread-Spez. 8.4.8.3). */
 data class BorderRouter(
     /** DNS-SD-Instanzname – eindeutig im Netz */
@@ -24,9 +32,12 @@ data class BorderRouter(
     val displayName: String get() = model?.takeIf { it.isNotBlank() && !it.equals("BorderRouter", true) } ?: id
     val active: Boolean get() = state == ThreadInterfaceState.ACTIVE
 
+    /** Ökosystem, dem der Router gehört – dort werden neue Thread-Geräte angemeldet und dann mit raum. geteilt. */
+    val ecosystem: Ecosystem?
+        get() = Ecosystem.entries.firstOrNull { e -> e.vendors.any { vendor?.contains(it, ignoreCase = true) == true } }
+
     /** Geschlossene Ökosysteme geben ihre Thread-Zugangsdaten nicht heraus. */
-    val closedEcosystem: Boolean
-        get() = listOf("apple", "google", "amazon", "samsung", "eero").any { vendor?.contains(it, ignoreCase = true) == true }
+    val closedEcosystem: Boolean get() = ecosystem != null
 }
 
 /** Liest die TXT-Einträge einer `_meshcop._udp`-Ankündigung (Werte als Bytes, wie Android sie liefert). */

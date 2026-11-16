@@ -30,11 +30,12 @@ fun ActiveRow(
     homeConnect: HomeConnectState,
     homeConnectService: HomeConnectService,
     grohe: GroheState,
+    mova: app.raum.mova.MovaState,
     onOpenMusic: (String) -> Unit,
     onOpenAppliance: (String) -> Unit,
 ) {
     val music = rememberActiveMusic(sonos)
-    val household = rememberHouseholdGlance(homeConnect, homeConnectService, grohe)
+    val household = rememberHouseholdGlance(homeConnect, homeConnectService, grohe, mova)
     if (music.isEmpty() && household.isEmpty()) return
     SkySection(stringResource(R.string.overview_active), top = 26.dp)
     Row(Modifier.fillMaxWidth().height(196.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {

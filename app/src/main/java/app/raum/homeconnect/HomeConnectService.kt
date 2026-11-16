@@ -4,6 +4,9 @@ import app.raum.R
 import app.raum.diagnostics.EventLog
 import app.raum.diagnostics.LogCategory
 import app.raum.i18n.Strings
+import app.raum.platform.network.NetworkSignals
+import app.raum.platform.network.awaitInternet
+import app.raum.platform.network.pause
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -77,6 +80,7 @@ class HomeConnectService(
     private val clock: Clock = Clock.systemUTC(),
     /** Fest eingebaute Client-ID (Build-Eigenschaft raumHomeConnectClientId); eine am Panel eingetragene hat Vorrang. */
     private val builtInClientId: String = "",
+    private val network: NetworkSignals = NetworkSignals.AlwaysUp,
 ) {
     private val _state = MutableStateFlow(HomeConnectState(mode = settings.mode.value, signedIn = auth.signedInClient != null))
     val state: StateFlow<HomeConnectState> = _state.asStateFlow()
@@ -117,6 +121,9 @@ class HomeConnectService(
 
     private suspend fun run(b: HcBackend) {
         var failures = 0
+        // Nach dem Neustart erst WLAN und richtige Uhrzeit abwarten – sonst verbrennt jeder Fehlversuch eine Anfrage
+        // und der Rückzug wächst bis 15 min
+        network.awaitInternet()
         while (currentContextActive()) {
             _state.update { it.copy(link = HcLink.CONNECTING, requestsToday = budget.usedToday) }
             val opened = clock.instant()
@@ -149,7 +156,9 @@ class HomeConnectService(
             val wait = error?.retryAfterSeconds ?: backoffSeconds(failures)
             if (failures == 1) log.warning(LogCategory.SYSTEM, strings.get(R.string.hc_log_stream_lost, error?.detail ?: error?.failure?.name ?: "–"))
             _state.update { it.copy(link = HcLink.RETRYING, linkError = error, retryAt = clock.instant().plusSeconds(wait), requestsToday = budget.usedToday) }
-            delay(wait * 1000)
+            // Kehrt das Netz zurück, sofort neu verbinden – außer der Server hat eine Wartezeit verlangt (Kontingent)
+            if (error?.retryAfterSeconds != null) delay(wait * 1000)
+            else if (network.pause(wait * 1000)) failures = 0
         }
     }
 
@@ -165,7 +174,11 @@ class HomeConnectService(
     private suspend fun refreshAll(b: HcBackend) {
         val now = clock.instant()
         if (lastDiscovery == null || Duration.between(lastDiscovery, now).toMinutes() >= 60 || _state.value.appliances.isEmpty()) {
-            discover(b)
+            // Ohne Geräteliste bliebe die Seite leer, bis der Strom irgendwann neu startet (oft Stunden) – nachfassen
+            var attempt = 0
+            while (!discover(b) && _state.value.appliances.isEmpty() && attempt < DISCOVERY_RETRY_MS.size) {
+                network.pause(DISCOVERY_RETRY_MS[attempt++])
+            }
         }
         _state.value.appliances.filter { it.connected }.forEach { a ->
             runCatching { refreshAppliance(b, a.haId) }
@@ -175,13 +188,15 @@ class HomeConnectService(
         _state.update { it.copy(requestsToday = budget.usedToday) }
     }
 
-    private suspend fun discover(b: HcBackend) {
-        val list = runCatching { b.appliances() }.getOrElse { return }
+    /** @return false, wenn die Geräteliste nicht geladen werden konnte */
+    private suspend fun discover(b: HcBackend): Boolean {
+        val list = try { b.appliances() } catch (c: CancellationException) { throw c } catch (e: Exception) { return false }
         lastDiscovery = clock.instant()
         _state.update { st ->
             st.copy(appliances = list.map { fresh -> st.appliance(fresh.haId)?.copy(name = fresh.name, brand = fresh.brand, type = fresh.type, connected = fresh.connected) ?: fresh }
                 .sortedWith(compareBy({ it.type.ordinal }, { it.name })))
         }
+        return true
     }
 
     private suspend fun refreshAppliance(b: HcBackend, haId: String) {
@@ -659,6 +674,8 @@ class HomeConnectService(
         private const val READY_TIMEOUT_MS = 25_000L
         private const val VERIFY_DELAY_MS = 3_000L
         private const val START_RETRY_MS = 1_500L
+        /** Geräteliste nachladen, wenn sie beim Verbinden scheiterte (jede kostet eine Anfrage). */
+        private val DISCOVERY_RETRY_MS = longArrayOf(5_000L, 15_000L, 60_000L, 5 * 60_000L)
         /** Einheiten bekannter Optionen – falls das Gerät sie nicht meldet (Mikrowelle im Standby: keine Optionsdetails). */
         private val DEFAULT_UNITS = mapOf(
             HcKeys.DURATION to "seconds", HcKeys.START_IN_RELATIVE to "seconds", HcKeys.FINISH_IN_RELATIVE to "seconds",

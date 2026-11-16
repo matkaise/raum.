@@ -56,6 +56,7 @@ class CoreStartup(
     private val sensorHistory: app.raum.history.SensorHistory,
     private val homeConnect: app.raum.homeconnect.HomeConnectService,
     private val grohe: app.raum.grohe.GroheService,
+    private val mova: app.raum.mova.MovaService,
     private val sonos: app.raum.sonos.SonosService,
 ) {
     private val _step = MutableStateFlow(StartupStep.DATABASE)
@@ -93,6 +94,7 @@ class CoreStartup(
             weather.start(scope)
             homeConnect.start(scope)
             grohe.start(scope)
+            mova.start(scope)
             sonos.start(scope)
             bridgeSync.start(scope)
             // Border Router suchen (Statushinweise) – nach den Abos, damit Namensauflösungen nicht konkurrieren

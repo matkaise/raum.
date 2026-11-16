@@ -71,6 +71,7 @@ import app.raum.ui.components.GlassDeviceTile
 import app.raum.ui.components.RaumIcons
 import app.raum.ui.components.RingTabSpec
 import app.raum.ui.components.RingTabStrip
+import app.raum.ui.components.rememberTabOrder
 import app.raum.ui.components.formatDegrees
 import app.raum.ui.overview.SkyChip
 import app.raum.ui.rooms.PillButton
@@ -143,9 +144,13 @@ fun DevicesScreen(
                 )
             }
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-                RingTabStrip(categoryTabs(state, available), shown, stringResource(R.string.devices_choose_category)) { k ->
-                    if (k == ADD) adding = true else filterKey = k
-                }
+                // Reihenfolge per langem Druck; „Hinzufügen“ bleibt am Ende
+                val order = rememberTabOrder("devices")
+                val tabs = order.sort(categoryTabs(state, available)) { it.key }
+                RingTabStrip(
+                    tabs, shown, stringResource(R.string.devices_choose_category),
+                    onReorder = { keys -> order.reorder(tabs.map { it.key }, keys) }, fixed = setOf(ADD),
+                ) { k -> if (k == ADD) adding = true else filterKey = k }
             }
         }
 

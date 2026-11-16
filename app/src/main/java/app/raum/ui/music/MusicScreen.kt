@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyRow
 import app.raum.ui.components.RingTabSpec
 import app.raum.ui.components.RingTabStrip
+import app.raum.ui.components.rememberTabOrder
 import app.raum.ui.overview.SkyChip
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
@@ -227,7 +228,9 @@ private fun SpeakerTabs(st: SonosState, selected: SonosGroup, onPick: (String) -
             coreContent = if (showCover) ({ CoverImage(rememberCover(listOfNotNull(p.track?.artUrl)), 42.dp, CircleShape, icon = sourceIcon(grp)) }) else null,
         )
     }
-    RingTabStrip(tabs, selected.id, stringResource(R.string.sonos_choose_room), onPick)
+    val order = rememberTabOrder("music")
+    val sorted = order.sort(tabs) { it.key }
+    RingTabStrip(sorted, selected.id, stringResource(R.string.sonos_choose_room), onReorder = { keys -> order.reorder(sorted.map { it.key }, keys) }, onPick = onPick)
 }
 
 // --- Es läuft etwas ----------------------------------------------------------------------------------

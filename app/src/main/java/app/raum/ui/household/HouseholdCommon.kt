@@ -1,5 +1,6 @@
 package app.raum.ui.household
 
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -179,6 +180,8 @@ data class ApplianceSummary(
     val delayed: Boolean = false,
     val paused: Boolean = false,
     val offline: Boolean = false,
+    /** Arbeitet, ohne einen Fortschritt zu kennen (Roboter): kreisender Bogen statt leerem Ring */
+    val spinning: Boolean = false,
 ) {
     /** Läuft gerade wirklich (nicht nur geplant) */
     val running: Boolean get() = live && !delayed
@@ -291,6 +294,10 @@ fun ApplianceRing(
     }
     val trackColor = track ?: g.track
     val stroke = if (size >= 64.dp) 5.dp else 4.dp
+    val spin = if (summary.spinning && !summary.paused) {
+        val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "ring")
+        t.animateFloat(0f, 360f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(2200, easing = androidx.compose.animation.core.LinearEasing)), label = "spin")
+    } else null
     Box(modifier.size(size).alpha(if (summary.offline) 0.5f else 1f), contentAlignment = Alignment.Center) {
         Canvas(Modifier.size(size)) {
             val w = stroke.toPx()
@@ -302,7 +309,8 @@ fun ApplianceRing(
                     style = Stroke(w, cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(dash, gap + w))))
             } else {
                 drawArc(trackColor, 0f, 360f, false, topLeft = tl, size = sz, style = Stroke(w))
-                if (summary.progress > 0f) drawArc(ringColor, -90f, 360f * summary.progress, false, topLeft = tl, size = sz,
+                if (spin != null) drawArc(ringColor, spin.value - 90f, 100f, false, topLeft = tl, size = sz, style = Stroke(w, cap = StrokeCap.Round))
+                else if (summary.progress > 0f) drawArc(ringColor, -90f, 360f * summary.progress, false, topLeft = tl, size = sz,
                     style = Stroke(w, cap = if (summary.progress >= 1f) StrokeCap.Butt else StrokeCap.Round))
             }
         }
@@ -341,17 +349,19 @@ fun rememberToast(service: HomeConnectService): String? {
     return text
 }
 
-/** Ein Gerät der Haushalt-Seite bzw. -Reihe: Home Connect oder Grohe Blue. */
+/** Ein Gerät der Haushalt-Seite bzw. -Reihe: Home Connect, Grohe Blue oder MOVA-Roboter. */
 class HouseholdEntry(val id: String, val name: String, val icon: ImageVector, val summary: ApplianceSummary)
 
-/** Alle Geräte in fester Reihenfolge (Home Connect, dann Grohe); [onlyActive] blendet abgeschaltete Dienste aus. */
+/** Alle Geräte in fester Reihenfolge (Home Connect, Grohe, MOVA); [onlyActive] blendet abgeschaltete Dienste aus. */
 @Composable
 fun householdEntries(
-    st: app.raum.homeconnect.HomeConnectState, gs: app.raum.grohe.GroheState, service: HomeConnectService?, now: Instant,
+    st: app.raum.homeconnect.HomeConnectState, gs: app.raum.grohe.GroheState, ms: app.raum.mova.MovaState,
+    service: HomeConnectService?, now: Instant,
     onlyActive: Boolean = false,
 ): List<HouseholdEntry> =
     (if (!onlyActive || st.active) st.appliances.map { HouseholdEntry(it.haId, it.name, iconFor(it.type), summarize(it, service, now)) } else emptyList()) +
-        (if (!onlyActive || gs.active) gs.devices.map { HouseholdEntry(it.id, it.name, GroheIcon, summarizeGrohe(it, gs.pouring[it.id], now)) } else emptyList())
+        (if (!onlyActive || gs.active) gs.devices.map { HouseholdEntry(it.id, it.name, GroheIcon, summarizeGrohe(it, gs.pouring[it.id], now)) } else emptyList()) +
+        (if (!onlyActive || ms.active) ms.devices.map { HouseholdEntry(it.id, it.name, movaIcon(it), summarizeMova(it)) } else emptyList())
 
 /** „1 läuft · 1 fertig“ – leer, wenn nichts läuft und nichts fertig ist. */
 @Composable

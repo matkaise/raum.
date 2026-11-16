@@ -16,6 +16,7 @@ import app.raum.thread.ImportResult
 import app.raum.thread.ThreadDataset
 import app.raum.thread.ThreadService
 import app.raum.thread.ThreadStatus
+import app.raum.ui.UiRequests
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -29,7 +30,11 @@ class ThreadViewModel(
     private val network: NetworkController,
     private val messages: UiMessageBus,
     private val strings: Strings,
+    private val requests: UiRequests,
 ) : ViewModel() {
+
+    /** Zu „Geräte“ wechseln und dort das Hinzufügen öffnen (Code aus einer anderen App eingeben). */
+    fun openCommissioning() { requests.openCommissioning.value = true }
 
     val status: StateFlow<ThreadStatus> = thread.status
     val scanning: StateFlow<Boolean> = thread.scanning

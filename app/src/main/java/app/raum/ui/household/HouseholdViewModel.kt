@@ -24,6 +24,7 @@ import kotlinx.serialization.json.JsonPrimitive
 class HouseholdViewModel(
     val service: HomeConnectService,
     val grohe: app.raum.grohe.GroheService,
+    val mova: app.raum.mova.MovaService,
     private val messages: UiMessageBus,
     private val strings: Strings,
 ) : ViewModel() {
@@ -38,11 +39,15 @@ class HouseholdViewModel(
     val busy: StateFlow<Set<String>> = _busy.asStateFlow()
 
     val groheState = grohe.state
+    val movaState = mova.state
 
     fun select(haId: String) {
         _selected.value = haId
-        if (haId.startsWith(app.raum.grohe.GroheDevice.PREFIX)) grohe.refreshSoon()
-        else viewModelScope.launch { service.ensurePrograms(haId) }
+        when {
+            haId.startsWith(app.raum.grohe.GroheDevice.PREFIX) -> grohe.refreshSoon()
+            haId.startsWith(app.raum.mova.MovaDevice.PREFIX) -> mova.refreshSoon()
+            else -> viewModelScope.launch { service.ensurePrograms(haId) }
+        }
     }
 
     /** Grohe Blue: Wasser zapfen. */
@@ -52,6 +57,31 @@ class HouseholdViewModel(
             messages.error(listOfNotNull(strings.get(if (ge?.kind == app.raum.grohe.GroheException.Kind.AUTH) app.raum.R.string.grohe_fail_auth else app.raum.R.string.grohe_fail), ge?.detail).joinToString(" – "))
             Result.success(Unit)
         })
+    }
+
+    // --- MOVA ---------------------------------------------------------------------------------
+
+    fun movaStart(id: String) = movaAct(id) { mova.start(id) }
+    fun movaPause(id: String) = movaAct(id) { mova.pause(id) }
+    fun movaDock(id: String) = movaAct(id) { mova.dock(id) }
+    fun movaStop(id: String) = movaAct(id) { mova.stop(id) }
+    fun movaRooms(id: String, rooms: List<Int>) = movaAct(id) { mova.cleanRooms(id, rooms) }
+    fun movaZones(id: String, zones: List<Int>) = movaAct(id) { mova.mowZones(id, zones) }
+    fun movaSuction(id: String, level: app.raum.mova.SuctionLevel) = movaAct(id) { mova.setSuction(id, level) }
+    fun movaCleaningMode(id: String, mode: app.raum.mova.CleaningMode) = movaAct(id) { mova.setCleaningMode(id, mode) }
+
+    /** Fehler als Meldung; Befehle selbst wie bei Home Connect gesperrt, solange einer läuft. */
+    private fun movaAct(id: String, block: suspend () -> Result<Unit>) = act(id) {
+        block().onFailure { e ->
+            val me = e as? app.raum.mova.MovaException
+            val res = when (me?.kind) {
+                app.raum.mova.MovaException.Kind.AUTH -> app.raum.R.string.mova_fail_auth
+                app.raum.mova.MovaException.Kind.OFFLINE -> app.raum.R.string.mova_fail_offline
+                else -> app.raum.R.string.mova_fail
+            }
+            messages.error(listOfNotNull(strings.get(res), me?.detail?.takeIf { me.kind == app.raum.mova.MovaException.Kind.REJECTED }).joinToString(" – "))
+        }
+        Result.success(Unit)
     }
 
     fun ensureDetail(haId: String, key: String) {

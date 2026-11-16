@@ -8,7 +8,13 @@ import app.raum.i18n.XmlStrings
 import app.raum.security.InMemorySecretStore
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
+import app.raum.platform.network.NetworkSignals
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -118,5 +124,70 @@ class GroheTest {
         assertTrue(s.dispense("grohe:blue-1", WaterType.SPARKLING, 250).isSuccess)
         assertEquals(listOf(WaterType.SPARKLING to 250), demo.poured)
         assertTrue("Füll-Animation läuft", "grohe:blue-1" in s.state.value.pouring)
+    }
+
+    private class FakeSignals : NetworkSignals {
+        override val lan = MutableStateFlow(false)
+        override val internet = MutableStateFlow(false)
+        override val clockTrusted = MutableStateFlow(true)
+        override val wake: StateFlow<Int> get() = wakeFlow
+        val wakeFlow = MutableStateFlow(0)
+        fun up() { lan.value = true; internet.value = true; wakeFlow.update { it + 1 } }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `after a reboot polling waits for the network and retries failures quickly`() = runTest {
+        val backend = object : GroheBackend {
+            var calls = 0
+            var failing = true
+            override suspend fun devices(): List<GroheDevice> {
+                calls++
+                if (failing) throw java.net.UnknownHostException("idp2-apigw.cloud.grohe.com")
+                return GroheJson.dashboard(dashboard)
+            }
+            override suspend fun dispense(device: GroheDevice, type: WaterType, ml: Int) {}
+            override suspend fun requestMeasurement(device: GroheDevice) {}
+        }
+        val store = InMemorySecretStore().apply { put("grohe_tokens", """{"access":"a","refresh":"r","expiresAtMs":${Long.MAX_VALUE}}""".toByteArray()) }
+        val net = FakeSignals()
+        val s = GroheService(MemSettings(), GroheAuth(store, FakeHttp()), backend, EventLog(), XmlStrings("de"), network = net)
+        s.start(backgroundScope)
+        runCurrent()
+        assertEquals("ohne Netz keine Anfrage", 0, backend.calls)
+
+        net.up(); runCurrent()
+        assertEquals(1, backend.calls)
+        assertTrue(s.state.value.error != null)
+
+        // nicht erst nach 10 min, sondern nach 15 s erneut
+        advanceTimeBy(15_001); runCurrent()
+        assertEquals(2, backend.calls)
+
+        // Netz kommt zurück → sofort, ohne die nächsten 30 s abzuwarten
+        backend.failing = false
+        net.wakeFlow.update { it + 1 }; runCurrent()
+        assertEquals(3, backend.calls)
+        assertEquals(1, s.state.value.devices.size)
+        assertEquals(null, s.state.value.error)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `an expired sign-in keeps retrying rarely instead of giving up for good`() = runTest {
+        val http = FakeHttp()
+        // Token abgelaufen; Refresh scheitert erst (400), eine halbe Stunde später klappt er wieder
+        val store = InMemorySecretStore().apply { put("grohe_tokens", """{"access":"old","refresh":"r","expiresAtMs":0}""".toByteArray()) }
+        val auth = GroheAuth(store, http)
+        http.replies += HcResponse(400, "{}", null)
+        http.replies += HcResponse(200, """{"access_token":"new","refresh_token":"r2","expires_in":3600}""", null)
+        http.replies += HcResponse(200, dashboard, null)
+        val s = GroheService(MemSettings(), auth, GroheCloudBackend(auth, http), EventLog(), XmlStrings("de"))
+        s.start(backgroundScope)
+        // Anfragen laufen auf Dispatchers.IO – auf den Zustand warten; die Wartezeit dazwischen überspringt runTest
+        s.state.first { it.needsReauth }
+        val recovered = s.state.first { !it.needsReauth && it.devices.isNotEmpty() }
+        assertEquals(1, recovered.devices.size)
+        assertTrue("erst nach der halben Stunde erneut", currentTime >= 30 * 60_000L)
     }
 }

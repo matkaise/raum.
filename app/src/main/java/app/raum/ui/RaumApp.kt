@@ -132,11 +132,13 @@ fun RaumApp(
     display: DisplayController = koinInject(),
     homeConnect: HomeConnectService = koinInject(),
     grohe: app.raum.grohe.GroheService = koinInject(),
+    mova: app.raum.mova.MovaService = koinInject(),
     sonos: SonosService = koinInject(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val household by homeConnect.state.collectAsStateWithLifecycle()
     val groheState by grohe.state.collectAsStateWithLifecycle()
+    val movaState by mova.state.collectAsStateWithLifecycle()
     // Nur „gefunden ja/nein“ – sonst würde die ganze App bei jeder Sonos-Abfrage neu zusammengesetzt
     val sonosActive by remember(sonos) { sonos.state.map { it.active }.distinctUntilChanged() }.collectAsStateWithLifecycle(initialValue = false)
     val openMusicGroup by requests.openMusicGroup.collectAsStateWithLifecycle()
@@ -203,7 +205,7 @@ fun RaumApp(
                 selected = selectedTop,
                 // „Haushalt“ nur, wenn Home Connect eingeschaltet ist
                 hidden = setOfNotNull(
-                    TopLevel.HOUSEHOLD.takeUnless { household.active || groheState.active },
+                    TopLevel.HOUSEHOLD.takeUnless { household.active || groheState.active || movaState.active },
                     // „Musik“ erst, wenn Sonos-Lautsprecher gefunden sind
                     TopLevel.MUSIC.takeUnless { sonosActive },
                 ),
@@ -233,7 +235,7 @@ fun RaumApp(
                             onOpenRoom = { navController.openRoomFromOverview(it) },
                             activeRow = {
                                 app.raum.ui.overview.ActiveRow(
-                                    sonos, household, homeConnect, groheState,
+                                    sonos, household, homeConnect, groheState, movaState,
                                     onOpenMusic = { groupId ->
                                         requests.openMusicGroup.value = groupId
                                         navController.navigateTopLevel(TopLevel.MUSIC)
@@ -256,6 +258,7 @@ fun RaumApp(
                             onUpdateRoom = viewModel::updateRoom,
                             onDeleteRoom = viewModel::deleteRoom,
                             onMoveRoom = viewModel::moveRoom,
+                            onReorderRooms = viewModel::reorderRooms,
                         )
                     }
                     composable(ROOM_DETAIL, arguments = listOf(navArgument("roomId") { type = NavType.StringType })) { entry ->
@@ -269,6 +272,7 @@ fun RaumApp(
                             onUpdateRoom = viewModel::updateRoom,
                             onDeleteRoom = viewModel::deleteRoom,
                             onMoveRoom = viewModel::moveRoom,
+                            onReorderRooms = viewModel::reorderRooms,
                         )
                     }
                     composable(TopLevel.DEVICES.route) {
@@ -379,12 +383,19 @@ private fun GlassRail(selected: TopLevel?, hidden: Set<TopLevel>, onNavigate: (T
     ) {
         Text("raum.", fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = Color.White, style = app.raum.ui.theme.SkyTextStyle)
         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-            Column(
+            // Reihenfolge per langem Druck wie auf dem iPhone-Homescreen; Einstellungen und Ruhe bleiben unten
+            val order = app.raum.ui.components.rememberTabOrder("nav")
+            val shown = order.sort(TopLevel.entries.filter { it != TopLevel.SETTINGS && it !in hidden }) { it.name }
+            Box(
                 Modifier.clip(RoundedCornerShape(40.dp)).background(Color.White.copy(alpha = 0.14f))
                     .border(1.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(40.dp)).padding(5.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                TopLevel.entries.filter { it != TopLevel.SETTINGS && it !in hidden }.forEach { dest ->
+                app.raum.ui.components.ReorderableLine(
+                    shown.map { it.name }, itemWidth = 78.dp, itemHeight = 72.dp, spacing = 2.dp,
+                    onReorder = { keys -> order.reorder(shown.map { it.name }, keys) },
+                    vertical = true, shape = RoundedCornerShape(36.dp),
+                ) { k ->
+                    val dest = TopLevel.valueOf(k)
                     val on = dest == selected
                     Column(
                         Modifier.width(78.dp).height(72.dp).clip(RoundedCornerShape(36.dp))

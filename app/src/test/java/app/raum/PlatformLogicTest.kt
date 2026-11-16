@@ -3,6 +3,7 @@ package app.raum
 import app.raum.automation.TestClock
 import app.raum.platform.display.BrightnessCurve
 import app.raum.platform.display.DisplayController
+import app.raum.platform.sensors.ProximityInterpreter
 import app.raum.platform.display.DisplayMode
 import app.raum.platform.display.DisplaySettings
 import app.raum.platform.display.SleepAction
@@ -127,6 +128,44 @@ class PlatformLogicTest {
 
         f.near.value = true; runCurrent()
         assertEquals(DisplayMode.ACTIVE, f.controller.mode.value)
+    }
+
+    @Test
+    fun `leaving the proximity sensor wakes as well`() = runTest {
+        val f = DisplayFixture(this, DisplaySettings(sleepAfterSeconds = 60))
+        f.near.value = true; runCurrent()
+        advanceTimeBy(61_000); runCurrent()
+        assertEquals(DisplayMode.SCREENSAVER, f.controller.mode.value)
+
+        f.near.value = false; runCurrent()
+        assertEquals(DisplayMode.ACTIVE, f.controller.mode.value)
+    }
+
+    @Test
+    fun `proximity changes are ignored when the setting is off`() = runTest {
+        val f = DisplayFixture(this, DisplaySettings(sleepAfterSeconds = 60, proximityWake = false))
+        runCurrent()
+        advanceTimeBy(61_000); runCurrent()
+        f.near.value = true; runCurrent()
+        f.near.value = false; runCurrent()
+        assertEquals(DisplayMode.SCREENSAVER, f.controller.mode.value)
+    }
+
+    @Test
+    fun `proximity raw values are read as near and far whatever the sensor reports`() {
+        // Rockchip-Panel: 0 und 1, maximumRange 1 oder 9 – je nach HAL
+        for (range in listOf(1f, 9f)) {
+            val p = ProximityInterpreter(range)
+            assertEquals(false, p.isNear(1f))
+            assertEquals(true, p.isNear(0f))
+            assertEquals(false, p.isNear(1f))
+        }
+        // Zweistufig 0 / maximumRange
+        ProximityInterpreter(5f).let { assertEquals(false, it.isNear(5f)); assertEquals(true, it.isNear(0f)) }
+        // Zentimeter
+        ProximityInterpreter(10f).let { assertEquals(false, it.isNear(10f)); assertEquals(true, it.isNear(3f)); assertEquals(false, it.isNear(8f)) }
+        // Start mit Hand davor
+        assertEquals(true, ProximityInterpreter(1f).isNear(0f))
     }
 
     @Test

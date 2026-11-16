@@ -181,6 +181,12 @@ class HomeViewModel(
         ordered.forEachIndexed { i, r -> if (r.sortOrder != i) repository.updateRoom(r.copy(sortOrder = i)) }
     }
 
+    /** Neue Folge aus der Raumleiste (langer Druck, Ziehen); Räume, die fehlen, bleiben dahinter. */
+    fun reorderRooms(ids: List<UUID>) = viewModelScope.launch {
+        val all = repository.rooms.value.sortedBy { it.sortOrder }
+        val pos = ids.withIndex().associate { (i, id) -> id to i }
+        all.sortedBy { pos[it.id] ?: Int.MAX_VALUE }.forEachIndexed { i, r -> if (r.sortOrder != i) repository.updateRoom(r.copy(sortOrder = i)) }
+    }
 
     private fun summarize(room: Room, devices: List<Device>): RoomSummary {
         val online = devices.filter { it.isOnline }

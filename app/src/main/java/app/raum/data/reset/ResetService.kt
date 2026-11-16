@@ -42,7 +42,9 @@ class ResetService(
     private val credentials: NetworkCredentialStore,
     private val homeConnect: app.raum.homeconnect.HomeConnectService,
     private val grohe: app.raum.grohe.GroheService,
+    private val mova: app.raum.mova.MovaService,
     private val sonos: app.raum.sonos.SonosService,
+    private val tabOrders: app.raum.data.preferences.TabOrderStore? = null,
 ) {
     /**
      * Übergabe, Schritt 1: allen anderen Apps (Apple Home, Google Home …) den Zugriff auf alle Geräte entziehen –
@@ -81,8 +83,12 @@ class ResetService(
         // Home-Connect-Anmeldung gehört den bisherigen Bewohnern (Konto bei BSH)
         homeConnect.clearAll()
         grohe.clearAll()
+        // MOVA-Konto gehört den bisherigen Bewohnern
+        mova.clearAll()
         // Gemerkte Lautsprecher-Adressen gehören zum alten Netz
         sonos.clearAll()
+        // Reihenfolge der Leisten: neue Bewohner beginnen mit der Standardfolge
+        tabOrders?.clearAll()
         if (mode == ResetMode.FULL) {
             settings.clearAll()
             listOf(File(context.filesDir, "last_crash.txt")).forEach { it.delete() }

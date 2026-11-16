@@ -5,11 +5,26 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.util.Log
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
+
+/**
+ * Deutet die Rohwerte eines Näherungssensors. Die Sensoren sind uneinheitlich: manche melden Zentimeter,
+ * viele nur zwei Stufen – und nicht immer 0 und maximumRange (das Rockchip-Panel meldet 0 und 1).
+ * „Fern“ ist deshalb der größte bisher gesehene Wert, „nah“ alles darunter.
+ */
+class ProximityInterpreter(private val maxRange: Float) {
+    private var far = 0f
+
+    fun isNear(value: Float): Boolean {
+        if (value > far) far = value
+        return value < minOf(maxRange, 5f) && (value <= 0f || value < far)
+    }
+}
 
 /** Helligkeits- und Näherungssensor des Panels (Spez. 3.1). Fehlende Sensoren liefern null. */
 class AmbientSensors(context: Context) {
@@ -20,14 +35,21 @@ class AmbientSensors(context: Context) {
     val hasLight: Boolean get() = lightSensor != null
     val hasProximity: Boolean get() = proximitySensor != null
 
+    init {
+        proximitySensor?.let { Log.i(TAG, "Näherungssensor „${it.name}“: maximumRange=${it.maximumRange}, resolution=${it.resolution}") }
+    }
+
     /** Umgebungslicht in Lux. */
     val lux: Flow<Float?> = sensorFlow(lightSensor) { it.values[0] }
 
     /** true = Objekt nah (Person vor dem Panel). */
-    val near: Flow<Boolean?> = sensorFlow(proximitySensor) { e ->
-        // Viele Sensoren melden nur 0 (nah) oder maximumRange (fern)
-        e.values[0] < (proximitySensor?.maximumRange ?: 5f).coerceAtMost(5f)
-    }.distinctUntilChanged()
+    val near: Flow<Boolean?> = run {
+        val interpreter = ProximityInterpreter(proximitySensor?.maximumRange ?: 5f)
+        sensorFlow(proximitySensor) { e ->
+            val raw = e.values[0]
+            interpreter.isNear(raw).also { Log.d(TAG, "Näherung: Rohwert $raw → ${if (it) "nah" else "frei"}") }
+        }.distinctUntilChanged()
+    }
 
     private fun <T> sensorFlow(sensor: Sensor?, map: (SensorEvent) -> T): Flow<T?> {
         if (sensor == null || manager == null) return flowOf(null)
@@ -40,4 +62,6 @@ class AmbientSensors(context: Context) {
             awaitClose { manager.unregisterListener(listener) }
         }
     }
+
+    private companion object { const val TAG = "raum.sensors" }
 }

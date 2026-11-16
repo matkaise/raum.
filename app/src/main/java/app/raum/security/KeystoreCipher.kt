@@ -34,8 +34,11 @@ class KeystoreCipher(private val alias: String) {
     private fun key(): SecretKey = cached ?: synchronized(this) {
         cached ?: run {
             val ks = KeyStore.getInstance(PROVIDER).apply { load(null) }
-            (ks.getEntry(alias, null) as? KeyStore.SecretKeyEntry)?.secretKey
-                ?: KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, PROVIDER).apply {
+            (ks.getEntry(alias, null) as? KeyStore.SecretKeyEntry)?.secretKey ?: run {
+                // Nie einen vorhandenen Schlüssel ersetzen: Ist er (z. B. kurz nach dem Booten) nicht lesbar, lieber
+                // scheitern und später erneut versuchen – ein neuer Schlüssel machte alle Zugangsdaten unlesbar.
+                check(!ks.containsAlias(alias)) { "keystore entry $alias not readable" }
+                KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, PROVIDER).apply {
                     init(
                         KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
                             .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
@@ -44,6 +47,7 @@ class KeystoreCipher(private val alias: String) {
                             .build(),
                     )
                 }.generateKey()
+            }
         }.also { cached = it }
     }
 

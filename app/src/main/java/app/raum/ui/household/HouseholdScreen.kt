@@ -106,6 +106,7 @@ fun HouseholdScreen(
 ) {
     val st by vm.state.collectAsStateWithLifecycle()
     val gs by vm.groheState.collectAsStateWithLifecycle()
+    val ms by vm.movaState.collectAsStateWithLifecycle()
     val selectedId by vm.selected.collectAsStateWithLifecycle()
     val toast = rememberToast(vm.service)
     val now = rememberNow()
@@ -113,14 +114,16 @@ fun HouseholdScreen(
     LaunchedEffect(requestedAppliance) {
         if (requestedAppliance != null) { vm.select(requestedAppliance); onRequestHandled() }
     }
-    // Gewählt ist entweder ein Home-Connect-Gerät oder ein Grohe Blue („grohe:…“)
+    // Gewählt ist ein Home-Connect-Gerät, ein Grohe Blue („grohe:…“) oder ein MOVA-Roboter („mova:…“)
     val groheSel = selectedId?.takeIf { it.startsWith(GroheDevice.PREFIX) }?.let(gs::device)
-    val selected = if (groheSel != null) null else st.appliances.firstOrNull { it.haId == selectedId } ?: st.appliances.firstOrNull()
-    val groheShown = groheSel ?: if (selected == null) gs.devices.firstOrNull() else null
-    val shownId = groheShown?.id ?: selected?.haId
+    val movaSel = selectedId?.takeIf { it.startsWith(app.raum.mova.MovaDevice.PREFIX) }?.let(ms::device)
+    val selected = if (groheSel != null || movaSel != null) null else st.appliances.firstOrNull { it.haId == selectedId } ?: st.appliances.firstOrNull()
+    val groheShown = groheSel ?: if (selected == null && movaSel == null) gs.devices.firstOrNull() else null
+    val movaShown = movaSel ?: if (selected == null && groheShown == null) ms.devices.firstOrNull() else null
+    val shownId = movaShown?.id ?: groheShown?.id ?: selected?.haId
     LaunchedEffect(shownId) { if (shownId != null && shownId != selectedId) vm.select(shownId) }
 
-    val entries = householdEntries(st, gs, vm.service, now)
+    val entries = householdEntries(st, gs, ms, vm.service, now)
 
     Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().padding(start = 8.dp, end = 24.dp, top = 20.dp, bottom = 24.dp)) {
@@ -131,14 +134,15 @@ fun HouseholdScreen(
         ) {
             Column(Modifier.widthIn(min = 220.dp, max = 360.dp)) {
                 Text(stringResource(R.string.nav_household), style = app.raum.ui.theme.SkyTextStyle, color = SkyText, fontSize = 56.sp, fontWeight = FontWeight.Light, letterSpacing = (-1.5).sp, lineHeight = 58.sp)
-                Text(headline(st, gs, entries), style = app.raum.ui.theme.SkyTextStyle, color = SkyTextSoft, fontSize = 17.sp, lineHeight = 22.sp, maxLines = 2, modifier = Modifier.padding(top = 8.dp))
+                Text(headline(st, gs, ms, entries), style = app.raum.ui.theme.SkyTextStyle, color = SkyTextSoft, fontSize = 17.sp, lineHeight = 22.sp, maxLines = 2, modifier = Modifier.padding(top = 8.dp))
             }
             Spacer(Modifier.weight(1f))
             if (entries.isNotEmpty() && shownId != null) ApplianceTabs(entries, shownId, vm::select)
         }
         when {
-            st.appliances.isEmpty() && gs.devices.isEmpty() -> EmptyHousehold(st, gs.loading, onOpenSettings)
+            st.appliances.isEmpty() && gs.devices.isEmpty() && ms.devices.isEmpty() -> EmptyHousehold(st, gs.loading || ms.loading, onOpenSettings)
             // Ohne Liste daneben bekommt das gewählte Gerät die volle Breite
+            movaShown != null -> MovaDetail(movaShown, ms, vm, Modifier.weight(1f).fillMaxWidth())
             groheShown != null -> GroheDetail(groheShown, gs, vm, now, Modifier.weight(1f).fillMaxWidth())
             selected != null -> DetailPanel(selected, st, vm, now, Modifier.weight(1f).fillMaxWidth())
         }
@@ -149,15 +153,25 @@ fun HouseholdScreen(
 }
 
 @Composable
-private fun headline(st: HomeConnectState, gs: GroheState, entries: List<HouseholdEntry>): String {
+private fun headline(st: HomeConnectState, gs: GroheState, ms: app.raum.mova.MovaState, entries: List<HouseholdEntry>): String {
     val n = entries.size
     val base = when {
         st.link == HcLink.CONNECTING && st.appliances.isEmpty() -> stringResource(R.string.hc_connecting)
         st.link == HcLink.RETRYING -> stringResource(R.string.hc_link_retrying_short)
-        st.link == HcLink.NEEDS_SIGN_IN || gs.needsReauth -> stringResource(R.string.hc_link_reauth)
+        st.link == HcLink.NEEDS_SIGN_IN || gs.needsReauth || ms.needsReauth -> stringResource(R.string.hc_link_reauth)
         else -> listOf(activityLine(entries), pluralStringResource(R.plurals.hc_count_appliances, n, n)).filter { it.isNotBlank() }.joinToString(" · ")
     }
     return base
+}
+
+/** Detailbereich für einen MOVA-Roboter. */
+@Composable
+private fun MovaDetail(d: app.raum.mova.MovaDevice, ms: app.raum.mova.MovaState, vm: HouseholdViewModel, modifier: Modifier) {
+    val g = LocalGlass.current
+    val busy by vm.busy.collectAsStateWithLifecycle()
+    Column(modifier.glass(RoundedCornerShape(36.dp), g.glassStrong, g.edge).padding(horizontal = 28.dp, vertical = 24.dp)) {
+        MovaPanel(d, ms, vm, d.id in busy)
+    }
 }
 
 /** Detailbereich für den Grohe Blue. */
@@ -212,14 +226,13 @@ private fun EmptyHousehold(st: HomeConnectState, groheLoading: Boolean, onOpenSe
  */
 @Composable
 private fun ApplianceTabs(entries: List<HouseholdEntry>, selected: String, onPick: (String) -> Unit) {
-    val desc = stringResource(R.string.hc_choose_appliance)
-    Row(
-        Modifier.semantics { contentDescription = desc }.clip(RoundedCornerShape(36.dp)).background(Color.White.copy(alpha = 0.14f))
-            .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(36.dp)).horizontalScroll(rememberScrollState()).padding(6.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        entries.forEach { e -> ApplianceTab(e, e.id == selected) { onPick(e.id) } }
-    }
+    val order = app.raum.ui.components.rememberTabOrder("household")
+    val sorted = order.sort(entries) { it.id }
+    val byId = sorted.associateBy { it.id }
+    app.raum.ui.components.GlassTabStrip(
+        sorted.map { it.id }, selected, stringResource(R.string.hc_choose_appliance), itemWidth = 128.dp,
+        onReorder = { keys -> order.reorder(sorted.map { it.id }, keys) },
+    ) { id, on -> byId[id]?.let { e -> ApplianceTab(e, on) { onPick(id) } } }
 }
 
 private val TabInk = Color(0xFF10131F)

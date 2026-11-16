@@ -76,8 +76,11 @@ class DisplayController(
             proximityNear.collect { near ->
                 val before = _near.value
                 _near.value = near
-                // Annäherung (frei → nah) weckt bzw. hält wach
-                if (near == true && before != true && settings.value.proximityWake) {
+                // Jede Änderung am Näherungssensor heißt: jemand bewegt sich direkt vor dem Panel. Auch nah → frei
+                // zählt – der Sensor reicht nur wenige Zentimeter weit und meldet eine vorbeigehende Hand oft
+                // erst beim Verlassen; so weckt es außerdem unabhängig davon, wie herum ein Sensor meldet.
+                val moved = near != null && (if (before == null) near else near != before)
+                if (moved && settings.value.proximityWake) {
                     if (_mode.value == DisplayMode.ACTIVE) userActivity() else wake()
                 }
             }

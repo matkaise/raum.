@@ -23,6 +23,11 @@ import java.net.Inet6Address
 enum class ThreadHealth {
     /** Kein Dataset hinterlegt – Thread-Geräte lassen sich nur per Code aus einer anderen App aufnehmen */
     NOT_CONFIGURED,
+    /**
+     * Kein Dataset, aber ein aktiver Border Router von Apple, Google, Amazon oder Samsung im Netz:
+     * Thread-Geräte funktionieren, neue werden dort angemeldet und per Code mit raum. geteilt.
+     */
+    VIA_ECOSYSTEM,
     /** Kein Border Router des hinterlegten Netzes im LAN gefunden */
     NO_BORDER_ROUTER,
     /** Border Router gefunden, seine Thread-Schnittstelle ist aber nicht aktiv */
@@ -48,10 +53,17 @@ data class ThreadStatus(
     val searched: Boolean = true,
 ) {
     /** Systemhinweis (Spez. 9.4): Thread-Geräte vorhanden, keines erreichbar und kein aktiver Border Router im Netz. */
+    /** Border Router des Ökosystems, über das Thread läuft (nur bei [ThreadHealth.VIA_ECOSYSTEM]). */
+    val ecosystemRouter: BorderRouter?
+        get() = if (health == ThreadHealth.VIA_ECOSYSTEM) routers.firstOrNull { it.usableEcosystem } else null
+
     val borderRouterUnreachable: Boolean
         get() = searched && threadDevices > 0 && threadDevicesOnline == 0 &&
             routers.none { it.active || it.state == ThreadInterfaceState.UNKNOWN }
 }
+
+private val BorderRouter.usableEcosystem: Boolean
+    get() = closedEcosystem && (state == ThreadInterfaceState.ACTIVE || state == ThreadInterfaceState.UNKNOWN)
 
 /** Reine Auswertung – getrennt testbar. */
 object ThreadDiagnosis {
@@ -68,7 +80,7 @@ object ThreadDiagnosis {
             }
         }.orEmpty()
         val health = when {
-            network == null -> ThreadHealth.NOT_CONFIGURED
+            network == null -> if (routers.any { it.usableEcosystem }) ThreadHealth.VIA_ECOSYSTEM else ThreadHealth.NOT_CONFIGURED
             matching.isEmpty() -> ThreadHealth.NO_BORDER_ROUTER
             // Unbekannter Zustand (ältere Router ohne „sb“) gilt als aktiv
             matching.none { it.state == ThreadInterfaceState.ACTIVE || it.state == ThreadInterfaceState.UNKNOWN } -> ThreadHealth.BORDER_ROUTER_INACTIVE

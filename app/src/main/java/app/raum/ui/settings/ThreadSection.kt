@@ -69,6 +69,7 @@ import app.raum.R
 import app.raum.platform.bluetooth.BluetoothState
 import app.raum.thread.BorderRouter
 import app.raum.thread.DatasetSource
+import app.raum.thread.Ecosystem
 import app.raum.thread.ThreadDataset
 import app.raum.thread.ThreadHealth
 import app.raum.thread.ThreadInterfaceState
@@ -91,6 +92,7 @@ internal fun threadSummary(vm: ThreadViewModel = koinViewModel()): String = thre
 internal fun threadStatus(vm: ThreadViewModel = koinViewModel()): Pair<String, Boolean> {
     val status by vm.status.collectAsStateWithLifecycle()
     val text = status.network?.let { stringResource(R.string.thread_summary_network, it.summary.networkName) }
+        ?: status.ecosystemRouter?.ecosystem?.let { stringResource(R.string.thread_summary_via, it.brand) }
         ?: stringResource(R.string.thread_summary_none)
     return text to (status.health == ThreadHealth.NO_BORDER_ROUTER || status.health == ThreadHealth.BORDER_ROUTER_INACTIVE)
 }
@@ -109,6 +111,7 @@ fun ThreadSection(vm: ThreadViewModel = koinViewModel(), advanced: @Composable (
     var pending by remember { mutableStateOf<(() -> Unit)?>(null) }
     var importing by remember { mutableStateOf(false) }
     var confirmRemove by remember { mutableStateOf(false) }
+    var guide by remember { mutableStateOf<Ecosystem?>(null) }
 
     // Zugangsdaten sind sensibel – mit PIN geschützt, wenn eine festgelegt ist
     fun guarded(action: () -> Unit) { if (vm.pinRequired && !unlocked) pending = action else action() }
@@ -118,11 +121,11 @@ fun ThreadSection(vm: ThreadViewModel = koinViewModel(), advanced: @Composable (
         onDispose { vm.stopScan() }
     }
 
-    StatusTiles(vm, status, scanning, adopting, onImport = { guarded { importing = true } }, onAdopt = { r -> guarded { vm.adopt(r) } })
+    StatusTiles(vm, status, scanning, adopting, onImport = { guarded { importing = true } }, onAdopt = { r -> guarded { vm.adopt(r) } }, onGuide = { guide = it })
     DiagnosisGroup(status)
     WifiGroup(vm, ::guarded)
     // Apple/Google/Amazon: Zugangsdaten gibt es dort nicht – Weg über Teilen nur auf Nachfrage erklären
-    if (status.network == null && status.routers.any { it.closedEcosystem } && status.routers.none { it.restAvailable }) {
+    if (status.health == ThreadHealth.NOT_CONFIGURED && status.routers.any { it.closedEcosystem } && status.routers.none { it.restAvailable }) {
         val g = LocalGlass.current
         Group(info = stringResource(R.string.thread_closed_ecosystem) + " " + stringResource(R.string.thread_closed_ecosystem_detail)) {
             Text(stringResource(R.string.matter_ecosystems_title), color = g.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
@@ -130,11 +133,13 @@ fun ThreadSection(vm: ThreadViewModel = koinViewModel(), advanced: @Composable (
         }
     }
     Advanced {
-        if (status.network != null) NetworkGroup(status, onImport = { guarded { importing = true } }, onRemove = { guarded { confirmRemove = true } })
+        // Über Apple & Co. läuft Thread ohne Zugangsdaten – wer sie trotzdem hat, kann sie hier hinterlegen
+        if (status.network != null || status.health == ThreadHealth.VIA_ECOSYSTEM) NetworkGroup(status, onImport = { guarded { importing = true } }, onRemove = { guarded { confirmRemove = true } })
         RoutersGroup(status, scanning, adopting, onRescan = vm::rescan, onAdopt = { r -> guarded { vm.adopt(r) } })
         advanced()
     }
 
+    guide?.let { e -> ShareGuideDialog(e, onDismiss = { guide = null }, onEnterCode = { guide = null; vm.openCommissioning() }) }
     pending?.let { action ->
         PinEntryDialog(
             title = stringResource(R.string.thread_pin_title),
@@ -250,6 +255,8 @@ private fun HealthLine(status: ThreadStatus) {
             stringResource(R.string.thread_health_inactive))
         ThreadHealth.NO_BORDER_ROUTER -> Triple(Icons.Outlined.ErrorOutline, MaterialTheme.colorScheme.error,
             stringResource(R.string.thread_health_no_router))
+        ThreadHealth.VIA_ECOSYSTEM -> Triple(Icons.Outlined.CheckCircle, MaterialTheme.colorScheme.secondary,
+            stringResource(R.string.thread_summary_via, status.ecosystemRouter?.ecosystem?.brand.orEmpty()))
         ThreadHealth.NOT_CONFIGURED -> Triple(Icons.Outlined.Info, MaterialTheme.colorScheme.onSurfaceVariant,
             stringResource(R.string.thread_summary_none))
     }
@@ -402,6 +409,7 @@ private fun StatusTiles(
     adopting: String?,
     onImport: () -> Unit,
     onAdopt: (BorderRouter) -> Unit,
+    onGuide: (Ecosystem) -> Unit,
 ) {
     val bt by vm.bluetooth.collectAsStateWithLifecycle()
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { vm.refreshBluetooth() }
@@ -410,12 +418,23 @@ private fun StatusTiles(
     Row(Modifier.padding(bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         // Thread-Netz
         val net = status.network
+        // Apple, Google & Co. behalten ihre Zugangsdaten – Thread läuft trotzdem, neue Geräte kommen per Teilen
+        val via = status.ecosystemRouter?.ecosystem
+        val ready = net != null || via != null
         StatusTile(
-            Icons.Outlined.Hub, if (net == null) Color(0xFFFDE2DF) else Color(0xFFE9FBEF), if (net == null) Bad else Ok,
+            Icons.Outlined.Hub, if (ready) Color(0xFFE9FBEF) else Color(0xFFFDE2DF), if (ready) Ok else Bad,
             stringResource(R.string.thread_tile_network),
-            net?.let { "„${it.summary.networkName}“ · " + stringResource(R.string.thread_channel) + " " + it.summary.channel } ?: stringResource(R.string.thread_not_set),
-            Modifier.weight(1f), problem = net == null,
-            action = if (net == null) stringResource(R.string.thread_import) to onImport else null,
+            when {
+                net != null -> "„${net.summary.networkName}“ · " + stringResource(R.string.thread_channel) + " " + net.summary.channel
+                via != null -> stringResource(R.string.thread_via_status, via.brand)
+                else -> stringResource(R.string.thread_not_set)
+            },
+            Modifier.weight(1f), problem = !ready,
+            action = when {
+                net != null -> null
+                via != null -> stringResource(R.string.thread_add_device) to { onGuide(via) }
+                else -> stringResource(R.string.thread_import) to onImport
+            },
         )
         // Border Router: unserer bzw. der erste aktive
         val router = status.matching.firstOrNull() ?: status.routers.firstOrNull { it.active } ?: status.routers.firstOrNull()
@@ -497,6 +516,63 @@ private fun WifiGroup(vm: ThreadViewModel, guarded: (() -> Unit) -> Unit) {
 }
 
 // --- Dialoge -------------------------------------------------------------------------------
+
+/** Markenname des Ökosystems und seiner App – wird nicht übersetzt. */
+internal val Ecosystem.brand: String
+    get() = when (this) {
+        Ecosystem.APPLE -> "Apple"
+        Ecosystem.GOOGLE -> "Google"
+        Ecosystem.AMAZON -> "Amazon"
+        Ecosystem.SAMSUNG -> "Samsung"
+    }
+
+private val Ecosystem.app: String
+    get() = when (this) {
+        Ecosystem.APPLE -> "Apple Home"
+        Ecosystem.GOOGLE -> "Google Home"
+        Ecosystem.AMAZON -> "Amazon Alexa"
+        Ecosystem.SAMSUNG -> "SmartThings"
+    }
+
+/**
+ * Thread-Gerät hinzufügen, wenn das Thread-Netz Apple, Google, Amazon oder Samsung gehört: dort anmelden,
+ * teilen, Code hier eingeben. Drei Schritte statt Zugangsdaten, die es von diesen Herstellern nicht gibt.
+ */
+@Composable
+private fun ShareGuideDialog(ecosystem: Ecosystem, onDismiss: () -> Unit, onEnterCode: () -> Unit) {
+    RaumDialog(
+        title = stringResource(R.string.thread_add_device_title),
+        onDismiss = onDismiss,
+        confirmButton = { Button(onClick = onEnterCode, modifier = Modifier.height(48.dp)) { Text(stringResource(R.string.thread_guide_enter_code)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Text(stringResource(R.string.thread_guide_intro, ecosystem.brand), style = MaterialTheme.typography.bodyLarge)
+            val steps = listOf(
+                stringResource(R.string.thread_guide_step1, ecosystem.app),
+                stringResource(
+                    when (ecosystem) {
+                        Ecosystem.APPLE -> R.string.thread_guide_step2_apple
+                        Ecosystem.GOOGLE -> R.string.thread_guide_step2_google
+                        Ecosystem.AMAZON -> R.string.thread_guide_step2_amazon
+                        Ecosystem.SAMSUNG -> R.string.thread_guide_step2_samsung
+                    },
+                ),
+                stringResource(R.string.thread_guide_step3),
+            )
+            steps.forEachIndexed { i, step ->
+                Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Text(
+                        "${i + 1}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary, modifier = Modifier.width(20.dp),
+                    )
+                    Text(step, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                }
+            }
+            Text(stringResource(R.string.thread_guide_note, ecosystem.app), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
 
 @Composable
 private fun ImportDialog(

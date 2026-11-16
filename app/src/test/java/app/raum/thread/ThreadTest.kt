@@ -128,6 +128,22 @@ class ThreadDiagnosisTest {
         DeviceState(node, if (online) OnlineState.ONLINE else OnlineState.OFFLINE, emptyList(),
             network = DeviceNetwork(NetworkTransport.THREAD, ThreadRole.SLEEPY_END_DEVICE, network))
 
+    @Test fun `ohne Dataset läuft Thread über den Border Router eines Ökosystems`() {
+        val apple = BorderRouter("Wohnzimmer", "Apple Inc.", "AppleTV", "MyHome1", "dead00beef00cafe", "1.3.0", ThreadInterfaceState.ACTIVE)
+        val viaApple = ThreadDiagnosis.evaluate(null, listOf(router(), apple), emptyList(), null)
+        assertEquals(ThreadHealth.VIA_ECOSYSTEM, viaApple.health)
+        assertEquals(Ecosystem.APPLE, viaApple.ecosystemRouter?.ecosystem)
+        // Ein inaktiver Router trägt kein Netz
+        val off = ThreadDiagnosis.evaluate(null, listOf(apple.copy(state = ThreadInterfaceState.INACTIVE)), emptyList(), null)
+        assertEquals(ThreadHealth.NOT_CONFIGURED, off.health)
+        assertNull(off.ecosystemRouter)
+        // Ein hinterlegtes Netz hat Vorrang
+        assertEquals(ThreadHealth.NO_BORDER_ROUTER, ThreadDiagnosis.evaluate(net, listOf(apple.copy(extPanId = "0102030405060708")), emptyList(), null).health)
+        assertEquals(Ecosystem.AMAZON, apple.copy(vendor = "eero").ecosystem)
+        assertEquals(Ecosystem.GOOGLE, apple.copy(vendor = "Google Inc.").ecosystem)
+        assertNull(router().ecosystem)
+    }
+
     @Test fun `Zustände des hinterlegten Netzes`() {
         assertEquals(ThreadHealth.NOT_CONFIGURED, ThreadDiagnosis.evaluate(null, listOf(router()), emptyList(), null).health)
         assertEquals(ThreadHealth.NO_BORDER_ROUTER, ThreadDiagnosis.evaluate(net, emptyList(), emptyList(), null).health)

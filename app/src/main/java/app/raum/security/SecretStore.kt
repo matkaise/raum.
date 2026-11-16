@@ -3,6 +3,8 @@ package app.raum.security
 import android.annotation.SuppressLint
 import android.content.Context
 import android.util.Base64
+import android.util.Log
+import javax.crypto.AEADBadTagException
 
 /**
  * Speicher für Zugangsdaten (Spez. 10.3, 11.2): Thread Operational Dataset, WLAN-Zugangsdaten fürs Koppeln.
@@ -32,7 +34,20 @@ class KeystoreSecretStore(context: Context) : SecretStore {
     // Schlüsselname als AAD: ein Chiffrat lässt sich nicht unter anderem Namen unterschieben
     override fun get(key: String): ByteArray? {
         val stored = prefs.getString(key, null) ?: return null
-        return runCatching { cipher.decrypt(Base64.decode(stored, Base64.NO_WRAP), key.toByteArray()) }.getOrNull()
+        val sealed = runCatching { Base64.decode(stored, Base64.NO_WRAP) }.getOrNull() ?: return null
+        // Kurz nach dem Booten kann der Keystore noch hängen – nicht gleich „abgemeldet“ melden
+        repeat(READ_ATTEMPTS) { attempt ->
+            try {
+                return cipher.decrypt(sealed, key.toByteArray())
+            } catch (e: AEADBadTagException) {
+                Log.w(TAG, "$key: Chiffrat passt nicht zum Schlüssel", e)
+                return null
+            } catch (e: Exception) {
+                Log.w(TAG, "$key: Keystore nicht lesbar (Versuch ${attempt + 1})", e)
+                if (attempt < READ_ATTEMPTS - 1) Thread.sleep(RETRY_MS)
+            }
+        }
+        return null
     }
 
     @SuppressLint("ApplySharedPref", "UseKtx")
@@ -45,5 +60,8 @@ class KeystoreSecretStore(context: Context) : SecretStore {
     private companion object {
         const val ALIAS = "raum_secrets_v1"
         const val PREFS = "raum_secrets"
+        const val TAG = "raum.secrets"
+        const val READ_ATTEMPTS = 4
+        const val RETRY_MS = 500L
     }
 }

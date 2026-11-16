@@ -8,16 +8,19 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
+import kotlinx.coroutines.flow.first
+import kotlin.math.roundToInt
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -82,38 +85,68 @@ data class RingTabSpec(
 )
 
 @Composable
-fun RingTabStrip(tabs: List<RingTabSpec>, selected: String?, description: String, onPick: (String) -> Unit) {
-    val list = rememberLazyListState()
+fun RingTabStrip(
+    tabs: List<RingTabSpec>, selected: String?, description: String,
+    /** Neue Reihenfolge nach langem Druck und Ziehen – ohne bleibt die Leiste fest */
+    onReorder: ((List<String>) -> Unit)? = null,
+    /** Tasten, die an ihrem Platz bleiben (z. B. „Hinzufügen“) */
+    fixed: Set<String> = emptySet(),
+    onPick: (String) -> Unit,
+) {
+    val byKey = tabs.associateBy { it.key }
+    GlassTabStrip(tabs.map { it.key }, selected, description, onReorder = onReorder, movable = { it !in fixed }) { k, on ->
+        byKey[k]?.let { t -> RingTab(t, on) { onPick(k) } }
+    }
+}
+
+/**
+ * Glasschiene mit gleich breiten Tasten (Ring-Tasten, Räume, Haushaltsgeräte): wischt, wenn nicht alle passen, holt die
+ * gewählte ins Bild und lässt sich per langem Druck umsortieren ([ReorderableLine]).
+ */
+@Composable
+fun GlassTabStrip(
+    keys: List<String>,
+    selected: String?,
+    description: String,
+    itemWidth: Dp = 120.dp,
+    onReorder: ((List<String>) -> Unit)? = null,
+    movable: (String) -> Boolean = { true },
+    item: @Composable (key: String, on: Boolean) -> Unit,
+) {
+    val scroll = rememberScrollState()
     val scope = rememberCoroutineScope()
-    val index = tabs.indexOfFirst { it.key == selected }
+    val density = LocalDensity.current
+    val pitch = with(density) { (itemWidth + TabGap).toPx() }
+    val width = with(density) { itemWidth.toPx() }
+    val index = keys.indexOf(selected)
     LaunchedEffect(index) {
         if (index < 0) return@LaunchedEffect
-        val info = list.layoutInfo
-        val item = info.visibleItemsInfo.firstOrNull { it.index == index }
-        if (item == null || item.offset < 0 || item.offset + item.size > info.viewportEndOffset) list.animateScrollToItem(index)
+        val view = snapshotFlow { scroll.viewportSize }.first { it > 0 }
+        val start = index * pitch
+        if (start < scroll.value || start + width > scroll.value + view) scroll.animateScrollTo(start.roundToInt())
     }
     Box {
-        LazyRow(
-            state = list,
-            modifier = Modifier.semantics { contentDescription = description }.clip(RoundedCornerShape(36.dp)).background(Color.White.copy(alpha = 0.14f))
-                .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(36.dp)),
-            contentPadding = PaddingValues(6.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        Box(
+            Modifier.semantics { contentDescription = description }.clip(RoundedCornerShape(36.dp)).background(Color.White.copy(alpha = 0.14f))
+                .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(36.dp))
+                .horizontalScroll(scroll).padding(6.dp),
         ) {
-            items(tabs, key = { it.key }) { t -> RingTab(t, t.key == selected) { onPick(t.key) } }
+            ReorderableLine(keys, itemWidth, 124.dp, TabGap, onReorder, scroll = scroll, movable = movable) { k -> item(k, k == selected) }
         }
-        if (list.canScrollBackward) {
+        if (scroll.canScrollBackward) {
             StripButton(Icons.Outlined.ChevronLeft, Modifier.align(Alignment.CenterStart).offset(x = (-12).dp)) {
-                scope.launch { list.animateScrollToItem((list.firstVisibleItemIndex - 3).coerceAtLeast(0)) }
+                scope.launch { scroll.animateScrollTo((scroll.value - 3 * pitch).roundToInt().coerceAtLeast(0)) }
             }
         }
-        if (list.canScrollForward) {
+        if (scroll.canScrollForward) {
             StripButton(Icons.Outlined.ChevronRight, Modifier.align(Alignment.CenterEnd).offset(x = (-6).dp)) {
-                scope.launch { list.animateScrollToItem((list.firstVisibleItemIndex + 3).coerceAtMost(tabs.lastIndex)) }
+                scope.launch { scroll.animateScrollTo((scroll.value + 3 * pitch).roundToInt().coerceAtMost(scroll.maxValue)) }
             }
         }
     }
 }
+
+private val TabGap = 4.dp
 
 @Composable
 private fun StripButton(icon: ImageVector, modifier: Modifier, onClick: () -> Unit) {

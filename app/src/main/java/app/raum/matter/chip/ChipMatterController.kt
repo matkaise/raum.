@@ -22,6 +22,9 @@ import app.raum.matter.controller.MatterController
 import app.raum.matter.controller.PairingWindow
 import app.raum.matter.controller.PairingWindowResult
 import app.raum.platform.bluetooth.BluetoothAccess
+import app.raum.platform.network.NetworkSignals
+import app.raum.platform.network.awaitLan
+import app.raum.platform.network.pause
 import app.raum.security.KeyValueStore
 import app.raum.thread.NetworkCredentialStore
 import chip.devicecontroller.NetworkCredentials
@@ -60,7 +63,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onSubscription
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -97,6 +104,7 @@ class ChipMatterController(
     private val store: KeyValueStore,
     private val credentials: NetworkCredentialStore,
     private val bluetooth: BluetoothAccess,
+    private val network: NetworkSignals = NetworkSignals.AlwaysUp,
     private val clock: Clock = Clock.systemUTC(),
 ) : MatterController {
 
@@ -215,8 +223,37 @@ class ChipMatterController(
         if (_fabric.value == null) return
         controller()
         kvs?.let { s -> _credentialStorage.value = _credentialStorage.value?.copy(unreadable = s.unreadable) }
-        own.forEach { node -> scope.launch { subscribe(node) } }
-        scanOwnFabric()
+        // Nach dem Booten ist das WLAN noch nicht verbunden und die Uhr geht nach (keine Uhrenbatterie) – dann
+        // scheitern mDNS und CASE. Darauf warten (höchstens 45 s), ohne den Start des Cores aufzuhalten.
+        scope.launch {
+            if (!network.awaitLan()) Log.w(TAG, "Kein lokales Netz oder Uhr nicht gestellt – verbinde trotzdem")
+            // Android löst mDNS-Namen nur einzeln auf, und eine Anfrage für ein Gerät, das gerade nicht im Netz ist,
+            // blockiert 30 s lang alle anderen. Deshalb zuerst lauschen, wer sich meldet, und diese Geräte zuerst
+            // verbinden; die übrigen kommen nach einer Weile trotzdem einmal dran.
+            scanOwnFabric()
+            own.forEach { node -> launch { awaitAnnounced(node, FIRST_ANNOUNCE_WAIT_MS); subscribe(node) } }
+            // Nach einem WLAN-Wechsel gilt die alte Suche nicht mehr
+            network.wake.drop(1).collect { scanOwnFabric() }
+        }
+    }
+
+    /** Wartet höchstens [ms], bis sich [node] im Netz ankündigt. */
+    private suspend fun awaitAnnounced(node: ULong, ms: Long) {
+        if (!browsing) return
+        withTimeoutOrNull(ms) { announcements.onSubscription { if (node in announced) emit(node) }.first { it == node } }
+    }
+
+    /**
+     * Wartezeit vor dem nächsten Verbindungsversuch. Ein Gerät, das sich ankündigt, kommt rasch wieder dran (und
+     * sofort, wenn das Netz zurückkehrt); eines, das schweigt, nur selten – oder sobald es sich meldet.
+     */
+    private suspend fun awaitRetry(node: ULong, attempt: Int) {
+        // Angekündigt, aber wiederholt nicht erreichbar (Ankündigung veraltet): ebenfalls selten
+        if (!browsing || (node in announced && attempt < ANNOUNCED_FAST_ATTEMPTS)) {
+            if (network.pause(retryConnectMs(attempt))) delay(random.nextInt(RETRY_JITTER_MS).toLong())
+        } else {
+            withTimeoutOrNull(UNANNOUNCED_RETRY_MS) { announcements.first { it == node } }
+        }
     }
 
     private fun recentlySeen(node: ULong): Boolean =
@@ -261,30 +298,57 @@ class ChipMatterController(
         scope.launch { subscribe(node) }
     }
 
+    /** Nodes unserer Fabric, die sich gerade im Netz ankündigen (laufende Suche). */
+    private val announced: MutableSet<ULong> = ConcurrentHashMap.newKeySet()
+    private val announcements = MutableSharedFlow<ULong>(extraBufferCapacity = 64)
+    /** Suche läuft – sonst gelten alle Nodes als angekündigt (Verhalten wie ohne Suche). */
+    @Volatile private var browsing = false
+    private val browseLock = Any()
+    private var browseListener: android.net.nsd.NsdManager.DiscoveryListener? = null
+
     /**
-     * Sucht im Netz nach Betriebsankündigungen unserer Fabric („<Fabric-ID>-<Node-ID>“ in _matter._tcp).
-     * So geht kein Gerät verloren, dessen Kopplung abgebrochen wurde, nachdem das Gerät sie schon abgeschlossen hatte.
+     * (Neu-)Start der dauerhaften Suche nach Betriebsankündigungen unserer Fabric („<Fabric-ID>-<Node-ID>“ in
+     * _matter._tcp). Sie belegt den Namensauflöser nicht. Wer sich meldet, wird (wieder) verbunden; unbekannte Nodes
+     * unserer Fabric werden übernommen – so geht kein Gerät verloren, dessen Kopplung abgebrochen wurde, nachdem das
+     * Gerät sie schon abgeschlossen hatte.
      */
     private fun scanOwnFabric() {
         val fabric = _fabric.value ?: return
         val nsd = context.getSystemService(android.net.nsd.NsdManager::class.java) ?: return
         val prefix = "%016X-".format(fabric.fabricId.toLong())
-        val listener = object : android.net.nsd.NsdManager.DiscoveryListener {
-            override fun onServiceFound(info: android.net.nsd.NsdServiceInfo) {
-                val name = info.serviceName ?: return
-                if (!name.startsWith(prefix, ignoreCase = true)) return
-                name.substring(prefix.length).toULongOrNull(16)?.let(::adopt)
-            }
-            override fun onDiscoveryStarted(serviceType: String?) {}
-            override fun onDiscoveryStopped(serviceType: String?) {}
-            override fun onServiceLost(info: android.net.nsd.NsdServiceInfo?) {}
-            override fun onStartDiscoveryFailed(serviceType: String?, errorCode: Int) {}
-            override fun onStopDiscoveryFailed(serviceType: String?, errorCode: Int) {}
+        fun node(info: android.net.nsd.NsdServiceInfo?): ULong? {
+            val name = info?.serviceName ?: return null
+            if (!name.startsWith(prefix, ignoreCase = true)) return null
+            return name.substring(prefix.length).toULongOrNull(16)
         }
-        runCatching { nsd.discoverServices("_matter._tcp", android.net.nsd.NsdManager.PROTOCOL_DNS_SD, listener) }
-        scope.launch {
-            kotlinx.coroutines.delay(SCAN_MS)
-            runCatching { nsd.stopServiceDiscovery(listener) }
+        synchronized(browseLock) {
+            browseListener?.let { old -> runCatching { nsd.stopServiceDiscovery(old) } }
+            announced.clear()
+            val listener = object : android.net.nsd.NsdManager.DiscoveryListener {
+                override fun onServiceFound(info: android.net.nsd.NsdServiceInfo) {
+                    if (browseListener !== this) return
+                    val n = node(info) ?: return
+                    Log.d(TAG, "Angekündigt: Node 0x%X".format(n.toLong()))
+                    announced += n
+                    adopt(n)
+                    announcements.tryEmit(n)
+                }
+                override fun onServiceLost(info: android.net.nsd.NsdServiceInfo?) {
+                    if (browseListener !== this) return
+                    node(info)?.let { announced -= it }
+                }
+                override fun onDiscoveryStarted(serviceType: String?) {}
+                override fun onDiscoveryStopped(serviceType: String?) {}
+                override fun onStartDiscoveryFailed(serviceType: String?, errorCode: Int) {
+                    Log.w(TAG, "mDNS-Suche nicht gestartet ($errorCode)")
+                    if (browseListener === this) browsing = false
+                }
+                override fun onStopDiscoveryFailed(serviceType: String?, errorCode: Int) {}
+            }
+            browseListener = listener
+            // gleich als laufend werten – die Bestätigung kommt erst später, die Wartenden fragen aber sofort
+            browsing = runCatching { nsd.discoverServices("_matter._tcp", android.net.nsd.NsdManager.PROTOCOL_DNS_SD, listener) }
+                .onFailure { Log.w(TAG, "mDNS-Suche nicht gestartet", it) }.isSuccess
         }
     }
 
@@ -595,7 +659,7 @@ class ChipMatterController(
             )
         }.also { Log.i(TAG, "Abo 0x%X: %d Pfade".format(nodeId.toLong(), it.size)) }
 
-    private suspend fun subscribe(nodeId: ULong, onFirstReport: () -> Unit = {}) {
+    private suspend fun subscribe(nodeId: ULong, onFirstReport: () -> Unit = {}, attempt: Int = 0) {
         Log.i(TAG, "Abo: verbinde Node 0x%X".format(nodeId.toLong()))
         val c = controller()
         var first = true
@@ -605,8 +669,11 @@ class ChipMatterController(
         if (connected == null) {
             if (!recentlySeen(nodeId)) online[nodeId] = OnlineState.OFFLINE
             publish()
-            // später erneut versuchen – z. B. Gerät war stromlos oder Border Router neu gestartet
-            scope.launch { kotlinx.coroutines.delay(RETRY_CONNECT_MS); if (nodeId in storedNodes()) subscribe(nodeId, onFirstReport) }
+            // später erneut versuchen – z. B. Gerät war stromlos oder Border Router neu gestartet (siehe awaitRetry)
+            scope.launch {
+                awaitRetry(nodeId, attempt)
+                if (nodeId in storedNodes() && nodeId !in subscribed) subscribe(nodeId, onFirstReport, attempt + 1)
+            }
         }
     }
 
@@ -952,8 +1019,15 @@ class ChipMatterController(
         private const val KEY_LAST_SEEN = "_lastSeen"
         /** Ohne Kontakt so lange gilt ein Gerät noch als erreichbar (Abo-Intervall 5 min + Neuaufbau). */
         private val OFFLINE_GRACE: Duration = Duration.ofMinutes(10)
+        /** Wartezeit vor dem nächsten Verbindungsversuch: 10 s, 20 s, 40 s, dann jede Minute. */
+        internal fun retryConnectMs(attempt: Int): Long = minOf(RETRY_CONNECT_MS, 10_000L shl attempt.coerceIn(0, 3))
         private const val RETRY_CONNECT_MS = 60_000L
-        private const val SCAN_MS = 20_000L
+        private const val RETRY_JITTER_MS = 3_000
+        /** So lange beim Start auf die Ankündigung eines Geräts warten, bevor es trotzdem einmal versucht wird. */
+        private const val FIRST_ANNOUNCE_WAIT_MS = 15_000L
+        /** Gerät kündigt sich nicht an: nur so selten versuchen (jeder Versuch blockiert die Namensauflösung 30 s). */
+        private const val UNANNOUNCED_RETRY_MS = 5 * 60_000L
+        private const val ANNOUNCED_FAST_ATTEMPTS = 4
         private val CONNECT_TIMEOUT: Duration = Duration.ofSeconds(30)
         private val COMMAND_TIMEOUT: Duration = Duration.ofSeconds(20)
     }
