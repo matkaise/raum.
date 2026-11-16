@@ -83,6 +83,8 @@ private val ErrorRed = Color(0xFFB3261E)
 @Composable
 fun AutomationsScreen(
     onEdit: (Automation?) -> Unit,
+    proposals: Int = 0,
+    onOpenProposals: () -> Unit = {},
     viewModel: AutomationsViewModel = koinViewModel(),
 ) {
     val rows by viewModel.rows.collectAsStateWithLifecycle()
@@ -99,6 +101,7 @@ fun AutomationsScreen(
                 val failing = rows.count { it.hasProblem }
                 if (failing > 0) SkyChip(Icons.Outlined.WarningAmber, Color(0xFFFFBE6E), pluralStringResource(R.plurals.automations_failing, failing, failing), warning = true, height = 40)
             }
+            app.raum.ui.proposals.ProposalsChip(proposals, onOpenProposals)
         }
         Spacer(Modifier.height(28.dp))
         if (rows.isEmpty()) {

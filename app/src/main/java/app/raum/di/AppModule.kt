@@ -48,6 +48,8 @@ import app.raum.ui.onboarding.OnboardingViewModel
 import app.raum.platform.SystemCheck
 import app.raum.ui.devices.CommissioningViewModel
 import app.raum.ui.settings.SettingsViewModel
+import app.raum.ui.settings.AgentsViewModel
+import app.raum.ui.proposals.ProposalsViewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -151,7 +153,7 @@ val appModule = module {
 
     // --- Stabilisierung (M7) ---
     single { BackupService(get(), get(), get(), get(), get()) }
-    single { ResetService(androidContext(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get<app.raum.data.preferences.TabOrderStore>()) }
+    single { ResetService(androidContext(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get<app.raum.data.preferences.TabOrderStore>(), agents = get()) }
     single { UpdateInstaller(androidContext(), get(), get()) }
 
     // --- Erstinbetriebnahme ---
@@ -238,12 +240,72 @@ val appModule = module {
         )
     }
 
-    single { CoreStartup(get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
+    single { CoreStartup(get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
 
     single { DeviceService(get(), get(), get(), get(), get(), get()) }
     single { SceneRunner(get(), get(), get(), get()) }
 
+    // KI-Assistenten (MCP): nur Vorschläge, Bestätigung am Panel
+    single { app.raum.agent.AgentClientStore(app.raum.agent.AgentPrefsStore(androidContext())) }
+    single { app.raum.agent.AgentPairing(get()) }
+    single {
+        val settings = get<SettingsStore>()
+        val deviceService = get<DeviceService>()
+        val engine = get<AutomationEngine>()
+        app.raum.agent.ProposalService(
+            store = app.raum.agent.RoomProposalStore(get<RaumDatabase>().agentProposalDao()),
+            repository = get(),
+            devices = { deviceService.devices.value },
+            hasLocation = { settings.location.value != null },
+            log = get(),
+            strings = get(),
+            sceneIcons = app.raum.ui.components.RaumIcons.scenes.keys,
+            onAutomationSaved = engine::resume,
+        )
+    }
+    single {
+        val settings = get<SettingsStore>()
+        val strings = get<Strings>()
+        val locale = get<LocaleController>()
+        val deviceService = get<DeviceService>()
+        val repository = get<HomeRepository>()
+        val sceneRunner = get<SceneRunner>()
+        val clients = get<app.raum.agent.AgentClientStore>()
+        val pairing = get<app.raum.agent.AgentPairing>()
+        val proposals = get<app.raum.agent.ProposalService>()
+        val context = androidContext()
+        val template by lazy { context.assets.open(app.raum.agent.AgentPairingPage.ASSET).bufferedReader().use { it.readText() } }
+        val tools = app.raum.agent.AgentTools(
+            proposals,
+            describer = {
+                app.raum.automation.AutomationDescriber(
+                    deviceService.devices.value.associateBy { it.id }, repository.scenes.value.associate { it.id to it.name },
+                    strings, settings.temperatureUnit.value, locale.locale(),
+                )
+            },
+            runScene = { scene -> sceneRunner.run(scene).failedDevices },
+        )
+        val mcp = app.raum.agent.McpEndpoint(tools, BuildConfig.VERSION_NAME, app.raum.agent.AgentTools.INSTRUCTIONS)
+        val limiter = app.raum.agent.RequestLimiter()
+        app.raum.agent.AgentService(
+            enabled = settings.agentsEnabled,
+            setEnabledPref = settings::setAgentsEnabled,
+            clients = clients,
+            pairing = pairing,
+            proposals = proposals,
+            router = { onActivity ->
+                app.raum.agent.AgentRouter(
+                    clients, pairing, mcp,
+                    page = { app.raum.agent.AgentPairingPage.render(template, strings, locale.locale().language) },
+                    limiter = limiter, onActivity = onActivity,
+                )
+            },
+        )
+    }
+
     viewModelOf(::HomeViewModel)
+    viewModelOf(::AgentsViewModel)
+    viewModelOf(::ProposalsViewModel)
     viewModelOf(::CommissioningViewModel)
     viewModelOf(::SettingsViewModel)
     viewModelOf(::AutomationsViewModel)

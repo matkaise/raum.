@@ -67,4 +67,15 @@ val MIGRATION_4_5 = object : Migration(4, 5) {
     }
 }
 
-val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+/** v5 → v6: offene Vorschläge von KI-Assistenten (neue Tabelle, bestehende Daten bleiben unberührt). */
+val MIGRATION_5_6 = object : Migration(5, 6) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `agent_proposals` (`id` TEXT NOT NULL, `clientId` TEXT NOT NULL, " +
+                "`clientName` TEXT NOT NULL, `kind` TEXT NOT NULL, `targetId` TEXT NOT NULL, `isUpdate` INTEGER NOT NULL, " +
+                "`payload` TEXT NOT NULL, `baseHash` TEXT, `createdAtMs` INTEGER NOT NULL, PRIMARY KEY(`id`))"
+        )
+    }
+}
+
+val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)

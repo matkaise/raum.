@@ -22,6 +22,7 @@ import androidx.room.RoomDatabase
         AutomationEntity::class,
         EventLogEntity::class,
         SensorSampleEntity::class,
+        AgentProposalEntity::class,
     ],
     version = RaumDatabase.VERSION,
     exportSchema = true,
@@ -30,10 +31,11 @@ abstract class RaumDatabase : RoomDatabase() {
     abstract fun homeDao(): HomeDao
     abstract fun eventLogDao(): EventLogDao
     abstract fun sensorSampleDao(): SensorSampleDao
+    abstract fun agentProposalDao(): AgentProposalDao
 
     companion object {
         const val NAME = "raum.db"
-        const val VERSION = 5
+        const val VERSION = 6
 
         fun create(context: Context): RaumDatabase {
             DatabaseSafety.snapshotBeforeMigration(context)

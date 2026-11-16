@@ -15,11 +15,9 @@ import kotlinx.serialization.json.contentOrNull
 import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
-import java.net.Inet4Address
-import java.net.Inet6Address
+import app.raum.platform.network.HomeAddresses
 import java.net.InetAddress
 import java.net.InetSocketAddress
-import java.net.NetworkInterface
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketTimeoutException
@@ -111,7 +109,7 @@ class MovaHandoff(
         val host = lanAddress() ?: run { _state.value = HandoffState(HandoffPhase.NO_NETWORK); return@withContext }
         val server = bind() ?: run { _state.value = HandoffState(HandoffPhase.NO_NETWORK); return@withContext }
         val expires = clock.instant().plusMillis(lifetimeMs)
-        val hostPart = if (host is Inet6Address) "[${host.hostAddress?.substringBefore('%')}]" else host.hostAddress
+        val hostPart = HomeAddresses.urlHost(host)
         _state.value = HandoffState(
             HandoffPhase.WAITING, "http://$hostPart:${server.localPort}/m/$token#k=${MovaHandoffCrypto.b64(key)}", expires,
         )
@@ -255,19 +253,8 @@ class MovaHandoff(
         private const val MAX_ATTEMPTS = 5
         private const val MAX_BAD = 30
 
-        /** Heimnetz: private IPv4, Loopback (adb forward), Link-local, IPv6 ULA. */
-        fun isHomeAddress(a: InetAddress): Boolean = a.isLoopbackAddress || a.isSiteLocalAddress || a.isLinkLocalAddress ||
-            (a is Inet6Address && (a.address[0].toInt() and 0xFE) == 0xFC)
-
-        /** IPv4 des Panels im Heimnetz (WLAN/LAN), sonst ULA-IPv6. */
-        fun lanAddress(): InetAddress? {
-            val all = runCatching { NetworkInterface.getNetworkInterfaces().toList() }.getOrDefault(emptyList())
-                .filter { runCatching { it.isUp && !it.isLoopback && !it.isVirtual }.getOrDefault(false) }
-                .sortedBy { if (it.name.startsWith("wlan") || it.name.startsWith("eth")) 0 else 1 }
-                .flatMap { it.inetAddresses.toList() }
-            return all.firstOrNull { it is Inet4Address && it.isSiteLocalAddress }
-                ?: all.firstOrNull { it is Inet6Address && (it.address[0].toInt() and 0xFE) == 0xFC }
-        }
+        fun isHomeAddress(a: InetAddress): Boolean = HomeAddresses.isHomeAddress(a)
+        fun lanAddress(): InetAddress? = HomeAddresses.lanAddress()
     }
 }
 

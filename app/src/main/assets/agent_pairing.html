@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="{{LANG}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>{{TITLE}}</title>
+<style>
+:root{--ink:#10131F;--soft:rgba(16,19,31,.62);--glass:rgba(255,255,255,.88);--chip:rgba(16,19,31,.07);--accent:#5B47B0;--warn:#B3261E;--ok:#2E8B4E}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:linear-gradient(170deg,#2B3566,#A85A7A 60%,#EBA37E);background-attachment:fixed;padding:28px 16px}
+.brand{color:#fff;font-weight:600;font-size:22px;margin:0 auto 18px;max-width:640px}
+.card{max-width:640px;margin:0 auto;background:var(--glass);border-radius:28px;padding:26px 24px;box-shadow:0 12px 40px rgba(10,8,30,.25)}
+h1{margin:0 0 8px;font-size:26px;font-weight:500}
+p{margin:0 0 16px;color:var(--soft);font-size:15px;line-height:1.5}
+.code{font-size:44px;font-weight:600;letter-spacing:8px;text-align:center;padding:18px 0;margin:8px 0 16px;border-radius:20px;background:var(--chip);font-variant-numeric:tabular-nums}
+button{height:52px;padding:0 24px;border:0;border-radius:26px;background:var(--ink);color:#fff;font-size:16px;font-weight:600;cursor:pointer}
+button.secondary{background:var(--chip);color:var(--ink)}
+.status{margin:12px 0;font-size:15px;font-weight:600;min-height:20px}
+.status.ok{color:var(--ok)}.status.fail{color:var(--warn)}
+label{display:block;font-size:12px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:var(--soft);margin:20px 0 8px}
+textarea{width:100%;border-radius:16px;border:1px solid rgba(16,19,31,.16);background:#fff;padding:12px 14px;font:14px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--ink);resize:none;word-break:break-all}
+.row{display:flex;gap:10px;align-items:center;margin-top:10px;flex-wrap:wrap}
+.copied{font-size:14px;color:var(--ok);font-weight:600}
+.hint{margin-top:18px;padding:12px 14px;border-radius:16px;background:var(--chip);font-size:13px;color:var(--soft);line-height:1.5}
+.hidden{display:none}
+</style>
+</head>
+<body>
+<div class="brand">raum.</div>
+<main class="card">
+  <section id="wait">
+    <h1>{{TITLE}}</h1>
+    <p>{{INTRO}}</p>
+    <div id="code" class="code" aria-live="polite">······</div>
+    <div id="s" class="status" role="status" aria-live="polite"></div>
+    <button id="retry" class="hidden" type="button">{{RETRY}}</button>
+  </section>
+  <section id="done" class="hidden">
+    <h1>{{DONE_TITLE}}</h1>
+    <p>{{DONE_INTRO}}</p>
+    <label for="cmd">{{CMD_LABEL}}</label>
+    <textarea id="cmd" rows="4" readonly></textarea>
+    <div class="row"><button id="copy1" type="button">{{COPY}}</button><span id="ok1" class="copied hidden">{{COPIED}}</span></div>
+    <label for="json">{{JSON_LABEL}}</label>
+    <textarea id="json" rows="7" readonly></textarea>
+    <div class="row"><button id="copy2" class="secondary" type="button">{{COPY}}</button><span id="ok2" class="copied hidden">{{COPIED}}</span></div>
+    <div class="hint">{{ONCE}}</div>
+    <div class="hint">{{TRY}}</div>
+  </section>
+</main>
+<script>
+(function(){
+"use strict";
+var T={confirm:{{T_CONFIRM}},denied:{{T_DENIED}},expired:{{T_EXPIRED}},closed:{{T_CLOSED}},net:{{T_NET}}};
+var $=function(id){return document.getElementById(id);};
+var timer=null;
+function status(text,cls){var s=$("s");s.textContent=text;s.className="status"+(cls?" "+cls:"");}
+function stop(){if(timer){clearTimeout(timer);timer=null;}}
+function fail(text){stop();status(text,"fail");$("code").textContent="······";$("retry").classList.remove("hidden");}
+function show(g){
+  stop();
+  var name="raum";
+  var cmd="claude mcp add --transport http --scope user "+name+" "+g.url+" --header \"Authorization: Bearer "+g.token+"\"";
+  var cfg={mcpServers:{}};cfg.mcpServers[name]={type:"http",url:g.url,headers:{Authorization:"Bearer "+g.token}};
+  $("cmd").value=cmd;
+  $("json").value=JSON.stringify(cfg,null,2);
+  $("wait").classList.add("hidden");$("done").classList.remove("hidden");
+}
+function poll(id){
+  fetch("/pair/"+encodeURIComponent(id),{cache:"no-store"}).then(function(r){return r.json();}).then(function(j){
+    if(j.status==="approved"&&j.token){show(j);return;}
+    if(j.status==="denied"){fail(T.denied);return;}
+    if(j.status==="unknown"||j.status==="expired"){fail(T.expired);return;}
+    timer=setTimeout(function(){poll(id);},1500);
+  }).catch(function(){timer=setTimeout(function(){poll(id);},3000);});
+}
+function start(){
+  stop();$("retry").classList.add("hidden");status("");
+  fetch("/pair",{method:"POST",cache:"no-store",headers:{"Content-Type":"application/json"},body:"{}"}).then(function(r){
+    return r.json().then(function(j){return {ok:r.ok,j:j};});
+  }).then(function(x){
+    if(!x.ok){fail(T.closed);return;}
+    $("code").textContent=x.j.code.slice(0,3)+" "+x.j.code.slice(3);
+    status(T.confirm);
+    poll(x.j.id);
+  }).catch(function(){fail(T.net);});
+}
+function copy(area,ok){
+  var a=$(area);a.focus();a.select();
+  var done=function(){$(ok).classList.remove("hidden");setTimeout(function(){$(ok).classList.add("hidden");},2500);};
+  // Ohne HTTPS gibt es navigator.clipboard meist nicht – execCommand funktioniert weiterhin
+  try{if(navigator.clipboard&&window.isSecureContext){navigator.clipboard.writeText(a.value).then(done);return;}}catch(e){}
+  try{if(document.execCommand("copy"))done();}catch(e){}
+}
+$("retry").addEventListener("click",start);
+$("copy1").addEventListener("click",function(){copy("cmd","ok1");});
+$("copy2").addEventListener("click",function(){copy("json","ok2");});
+start();
+})();
+</script>
+</body>
+</html>

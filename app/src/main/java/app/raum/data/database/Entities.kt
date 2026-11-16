@@ -134,3 +134,20 @@ data class SensorSampleEntity(
     val timestampMs: Long,
     val value: Double,
 )
+
+/**
+ * Offener Vorschlag eines KI-Assistenten (siehe [app.raum.agent.ProposalService]). [payload] ist eine Szene bzw. ein
+ * Ablauf im Sicherungsformat; bei Löschvorschlägen leer.
+ */
+@Entity(tableName = "agent_proposals")
+data class AgentProposalEntity(
+    @PrimaryKey val id: String,
+    val clientId: String,
+    val clientName: String,
+    val kind: String,
+    val targetId: String,
+    val isUpdate: Boolean,
+    val payload: String,
+    val baseHash: String?,
+    val createdAtMs: Long,
+)

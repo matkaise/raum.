@@ -121,6 +121,14 @@ class SettingsStore(context: Context) : app.raum.data.weather.WeatherPrefs, app.
         _bridgeEnabled.value = enabled
     }
 
+    private val _agentsEnabled = MutableStateFlow(prefs.getBoolean(KEY_AGENTS, false))
+    /** KI-Assistenten (MCP) dürfen sich verbinden – ab Werk aus. */
+    val agentsEnabled: StateFlow<Boolean> = _agentsEnabled.asStateFlow()
+    fun setAgentsEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_AGENTS, enabled).apply()
+        _agentsEnabled.value = enabled
+    }
+
     private val _bridgeExcluded = MutableStateFlow(
         prefs.getStringSet(KEY_BRIDGE_EXCLUDED, emptySet()).orEmpty().mapNotNull { runCatching { UUID.fromString(it) }.getOrNull() }.toSet()
     )
@@ -259,6 +267,7 @@ class SettingsStore(context: Context) : app.raum.data.weather.WeatherPrefs, app.
         const val KEY_WEATHER = "weather_enabled"
         const val KEY_MATTER_MODE = "matter_mode"
         const val KEY_BRIDGE = "bridge_enabled"
+        const val KEY_AGENTS = "agents_enabled"
         const val KEY_BRIDGE_EXCLUDED = "bridge_excluded"
         const val KEY_OUTDOOR_SENSOR = "outdoor_sensor"
         const val KEY_SLEEP_AFTER = "display_sleep_after"

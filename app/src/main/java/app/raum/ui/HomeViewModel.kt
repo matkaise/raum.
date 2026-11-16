@@ -63,7 +63,13 @@ data class HomeUiState(
     val runningSceneId: UUID? = null,
     /** Thread-Geräte unerreichbar und kein Border Router im Netz (Spez. 9.4, 8.3) */
     val borderRouterUnreachable: Boolean = false,
+    /** Offene Vorschläge von KI-Assistenten (Szenen bzw. Abläufe). */
+    val sceneProposals: Int = 0,
+    val automationProposals: Int = 0,
+    /** Ein KI-Assistent hat gerade Anfragen gestellt. */
+    val agentActive: Boolean = false,
 ) {
+    val proposalCount: Int get() = sceneProposals + automationProposals
     val favorites: List<Device> get() = devices.filter { it.favorite }
     val unassigned: List<Device> get() = devices.filter { d -> d.roomId == null || rooms.none { it.room.id == d.roomId } }
     fun room(id: UUID): RoomSummary? = rooms.firstOrNull { it.room.id == id }
@@ -85,6 +91,14 @@ data class HomeUiState(
         }
 }
 
+private data class Extras(
+    val running: UUID?,
+    val borderRouterUnreachable: Boolean,
+    val sceneProposals: Int,
+    val automationProposals: Int,
+    val agentActive: Boolean,
+)
+
 class HomeViewModel(
     private val repository: HomeRepository,
     private val deviceService: DeviceService,
@@ -92,6 +106,7 @@ class HomeViewModel(
     private val messages: UiMessageBus,
     private val strings: Strings,
     thread: app.raum.thread.ThreadService,
+    agents: app.raum.agent.AgentService,
 ) : ViewModel() {
 
     private val runningScene = MutableStateFlow<UUID?>(null)
@@ -101,16 +116,21 @@ class HomeViewModel(
         repository.rooms,
         deviceService.devices,
         combine(repository.scenes, repository.automations, ::Pair),
-        combine(runningScene, thread.status) { r, t -> r to t.borderRouterUnreachable },
-    ) { home, rooms, devices, (scenes, automations), (running, brUnreachable) ->
+        combine(runningScene, thread.status, agents.proposals.proposals, agents.active) { r, t, p, a ->
+            Extras(r, t.borderRouterUnreachable, p.count { it.isScene }, p.count { !it.isScene }, a.isNotEmpty())
+        },
+    ) { home, rooms, devices, (scenes, automations), x ->
         HomeUiState(
             home = home,
             rooms = rooms.map { room -> summarize(room, devices.filter { it.roomId == room.id }) },
             devices = devices,
             scenes = scenes,
             automations = automations,
-            runningSceneId = running,
-            borderRouterUnreachable = brUnreachable,
+            runningSceneId = x.running,
+            borderRouterUnreachable = x.borderRouterUnreachable,
+            sceneProposals = x.sceneProposals,
+            automationProposals = x.automationProposals,
+            agentActive = x.agentActive,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
 

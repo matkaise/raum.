@@ -8,6 +8,7 @@ import app.raum.data.database.MIGRATION_1_2
 import app.raum.data.database.MIGRATION_2_3
 import app.raum.data.database.MIGRATION_3_4
 import app.raum.data.database.MIGRATION_4_5
+import app.raum.data.database.MIGRATION_5_6
 import app.raum.data.database.RaumDatabase
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -96,6 +97,17 @@ class RaumDatabaseMigrationTest {
                 assertTrue(c.moveToFirst())
                 assertEquals(0, c.getInt(0))
             }
+        }
+    }
+
+    @Test
+    fun migrate5To6AddsProposalsAndKeepsData() {
+        helper.createDatabase(TEST_DB, 5).use { db ->
+            db.execSQL("INSERT INTO devices (id, matterNodeId, displayName, favorite, switchAsLight) VALUES ('d', 17, 'Shelly', 0, 0)")
+        }
+        helper.runMigrationsAndValidate(TEST_DB, 6, true, MIGRATION_5_6).use { db ->
+            db.query("SELECT COUNT(*) FROM devices").use { c -> assertTrue(c.moveToFirst()); assertEquals(1, c.getInt(0)) }
+            db.query("SELECT COUNT(*) FROM agent_proposals").use { c -> assertTrue(c.moveToFirst()); assertEquals(0, c.getInt(0)) }
         }
     }
 

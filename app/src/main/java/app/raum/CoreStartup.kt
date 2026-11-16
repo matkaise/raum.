@@ -58,6 +58,7 @@ class CoreStartup(
     private val grohe: app.raum.grohe.GroheService,
     private val mova: app.raum.mova.MovaService,
     private val sonos: app.raum.sonos.SonosService,
+    private val agents: app.raum.agent.AgentService,
 ) {
     private val _step = MutableStateFlow(StartupStep.DATABASE)
     /** Fortschritt für den Startbildschirm (SYS-008). */
@@ -97,6 +98,7 @@ class CoreStartup(
             mova.start(scope)
             sonos.start(scope)
             bridgeSync.start(scope)
+            agents.start(scope)
             // Border Router suchen (Statushinweise) – nach den Abos, damit Namensauflösungen nicht konkurrieren
             scope.launch { delay(20_000); thread.scanBriefly() }
             automationEngine.start()

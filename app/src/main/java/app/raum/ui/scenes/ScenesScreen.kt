@@ -72,6 +72,7 @@ fun ScenesScreen(
     onEditScene: (Scene?) -> Unit,
     onDuplicateScene: (Scene) -> Unit,
     onDeleteScene: (Scene) -> Unit,
+    onOpenProposals: () -> Unit = {},
 ) {
     val g = LocalGlass.current
     var deleting by remember { mutableStateOf<Scene?>(null) }
@@ -88,6 +89,7 @@ fun ScenesScreen(
             if (state.scenes.isNotEmpty()) {
                 SkyChip(Icons.Outlined.WbTwilight, SkyText, pluralStringResource(R.plurals.scenes_count, state.scenes.size, state.scenes.size), height = 40)
             }
+            app.raum.ui.proposals.ProposalsChip(state.sceneProposals, onOpenProposals)
         }
         Spacer(Modifier.height(28.dp))
         if (state.scenes.isEmpty()) {

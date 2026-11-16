@@ -68,6 +68,7 @@ fun OverviewScreen(
     onOpenRoom: (UUID) -> Unit,
     /** Reihe „Gerade aktiv“ (Musik, Haushalt) unter den Favoriten – leer, wenn nichts läuft oder alles aus ist. */
     activeRow: @Composable () -> Unit = {},
+    onOpenProposals: () -> Unit = {},
 ) {
     var forecastDay by remember { mutableStateOf<Int?>(null) }
     val finished = rememberFinishedScene(state.runningSceneId)
@@ -77,7 +78,7 @@ fun OverviewScreen(
         Modifier.fillMaxSize().verticalScroll(scroll)
             .padding(start = 8.dp, end = 24.dp, top = 24.dp, bottom = 32.dp),
     ) {
-        HomeHero(state, scene, onOpenForecast = if (scene.days.isNotEmpty()) ({ forecastDay = it }) else null)
+        HomeHero(state, scene, onOpenForecast = if (scene.days.isNotEmpty()) ({ forecastDay = it }) else null, onOpenProposals = onOpenProposals)
 
         SkySection(stringResource(R.string.favorites), top = 24.dp)
         if (state.favorites.isEmpty()) {

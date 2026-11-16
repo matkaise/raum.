@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.AcUnit
 import androidx.compose.material.icons.outlined.BatteryAlert
 import androidx.compose.material.icons.outlined.CloudOff
@@ -87,7 +88,7 @@ private val TimeFormat = DateTimeFormatter.ofPattern("HH:mm")
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun HomeHero(state: HomeUiState, scene: SkyScene, onOpenForecast: ((Int) -> Unit)?) {
+fun HomeHero(state: HomeUiState, scene: SkyScene, onOpenForecast: ((Int) -> Unit)?, onOpenProposals: () -> Unit = {}) {
     val now = scene.now
     val climate = climateOf(state, scene.outdoorSensorId)
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
@@ -106,9 +107,15 @@ fun HomeHero(state: HomeUiState, scene: SkyScene, onOpenForecast: ((Int) -> Unit
                 }
                 SkyChip(Icons.Outlined.Lightbulb, Accent.Light, lightsStatus(state.lightsOn), height = 40)
                 scene.weather?.outlook?.let { OutlookChip(it) }
+                // KI-Assistent: höchstens ein Chip (Vorschläge vor „aktiv“); er belegt einen der zwei Hinweisplätze,
+                // damit die Hinweise in den zwei Zeilen Platz behalten
+                val agentChip = state.proposalCount > 0 || state.agentActive
+                if (state.proposalCount > 0) app.raum.ui.proposals.ProposalsChip(state.proposalCount, onOpenProposals, short = true)
+                else if (state.agentActive) SkyChip(Icons.Outlined.AutoAwesome, Color(0xFFD9CCFF), stringResource(R.string.notice_agent_active), height = 40)
                 val notices = state.notices
-                notices.take(2).forEach { NoticeChip(it) }
-                if (notices.size > 2) SkyChip(null, SkyText, pluralStringResource(R.plurals.notices_more, notices.size - 2, notices.size - 2), warning = true, height = 40)
+                val slots = if (agentChip) 1 else 2
+                notices.take(slots).forEach { NoticeChip(it) }
+                if (notices.size > slots) SkyChip(null, SkyText, pluralStringResource(R.plurals.notices_more, notices.size - slots, notices.size - slots), warning = true, height = 40)
             }
         }
         WeatherCard(scene, onOpenForecast)

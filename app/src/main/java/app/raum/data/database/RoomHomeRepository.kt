@@ -100,6 +100,8 @@ class RoomHomeRepository(
             if (!keepRooms) { dao.deleteAllRooms(); dao.deleteHome() }
             db.eventLogDao().clear()
             db.sensorSampleDao().clear()
+            // Vorschläge von KI-Assistenten gehören zu den bisherigen Bewohnern
+            db.agentProposalDao().clear()
         }
         // Freigegebene Seiten überschreiben und WAL leeren – keine Altdaten in der Datei (RST-001).
         db.openHelper.writableDatabase.apply {

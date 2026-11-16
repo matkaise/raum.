@@ -42,6 +42,7 @@ import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Speaker
 import androidx.compose.material.icons.outlined.WarningAmber
@@ -115,6 +116,7 @@ enum class SettingsSection(@StringRes val titleRes: Int, val icon: ImageVector, 
     MOVA(R.string.settings_mova, Icons.Outlined.SmartToy, SettingsGroup.SERVICES),
     SONOS(R.string.settings_sonos, Icons.Outlined.Speaker, SettingsGroup.SERVICES),
     SHARE(R.string.settings_share, Icons.Outlined.Share, SettingsGroup.SERVICES),
+    AGENTS(R.string.settings_agents, Icons.Outlined.AutoAwesome, SettingsGroup.SERVICES),
     MATTER(R.string.settings_matter, Icons.Outlined.DeviceHub, SettingsGroup.SYSTEM),
     SECURITY(R.string.security_maintenance, Icons.Outlined.Shield, SettingsGroup.SYSTEM),
     LOG(R.string.event_log, Icons.Outlined.ReceiptLong, SettingsGroup.SYSTEM),
@@ -129,6 +131,7 @@ private data class SectionStatus(val text: String, val problem: Boolean = false)
 fun SettingsScreen(
     state: HomeUiState,
     onOpenMaintenance: () -> Unit,
+    onOpenProposals: () -> Unit = {},
     viewModel: SettingsViewModel = koinViewModel(),
     appliance: ApplianceViewModel = koinViewModel(),
 ) {
@@ -182,6 +185,7 @@ fun SettingsScreen(
                         SettingsSection.DISPLAY -> DisplaySection(viewModel, appliance)
                         SettingsSection.REGION -> RegionSection(viewModel)
                         SettingsSection.SHARE -> ShareSection(roomName = { state.roomName(it.roomId) })
+                        SettingsSection.AGENTS -> AgentsSection(onOpenProposals)
                         SettingsSection.WEATHER -> WeatherSection(state, viewModel, onOpenRegion = { section = SettingsSection.REGION })
                         SettingsSection.HOME_CONNECT -> HomeConnectSection()
                         SettingsSection.GROHE -> GroheSection()
@@ -243,6 +247,7 @@ private fun status(s: SettingsSection, state: HomeUiState, vm: SettingsViewModel
     SettingsSection.MOVA -> SectionStatus(movaSummary())
     SettingsSection.SONOS -> SectionStatus(sonosSummary())
     SettingsSection.SHARE -> SectionStatus(shareSummary())
+    SettingsSection.AGENTS -> SectionStatus(agentsSummary())
     SettingsSection.MATTER -> threadStatus().let { (text, problem) -> SectionStatus(text, problem) }
     SettingsSection.SECURITY -> {
         val pinSet by appliance.pinSet.collectAsStateWithLifecycle()

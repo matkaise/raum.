@@ -45,6 +45,7 @@ class ResetService(
     private val mova: app.raum.mova.MovaService,
     private val sonos: app.raum.sonos.SonosService,
     private val tabOrders: app.raum.data.preferences.TabOrderStore? = null,
+    private val agents: app.raum.agent.AgentService? = null,
 ) {
     /**
      * Übergabe, Schritt 1: allen anderen Apps (Apple Home, Google Home …) den Zugriff auf alle Geräte entziehen –
@@ -68,6 +69,8 @@ class ResetService(
         settings.setBridgeEnabled(false)
         bridge.reset()
         settings.setBridgeExcluded(emptySet())
+        // KI-Assistenten: Zugänge und offene Vorschläge gehören den bisherigen Bewohnern; Server aus
+        agents?.reset()
         // 1. Eigene Matter-Fabric auflösen (RST-002) – vor dem Löschen der Daten.
         controller.resetFabric()
 

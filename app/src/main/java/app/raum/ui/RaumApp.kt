@@ -124,6 +124,7 @@ private const val SCENE_EDIT = "scenes/{sceneId}/edit"
 private const val AUTOMATION_NEW = "automations/new"
 private const val MAINTENANCE = "settings/maintenance"
 private const val AUTOMATION_EDIT = "automations/{automationId}/edit"
+private const val PROPOSALS = "proposals"
 
 @Composable
 fun RaumApp(
@@ -233,6 +234,7 @@ fun RaumApp(
                             cardActions = cardActions,
                             onRunScene = viewModel::runScene,
                             onOpenRoom = { navController.openRoomFromOverview(it) },
+                            onOpenProposals = { navController.navigate(PROPOSALS) },
                             activeRow = {
                                 app.raum.ui.overview.ActiveRow(
                                     sonos, household, homeConnect, groheState, movaState,
@@ -292,6 +294,7 @@ fun RaumApp(
                             onEditScene = { scene -> navController.navigate(if (scene == null) SCENE_NEW else "scenes/${scene.id}/edit") },
                             onDuplicateScene = viewModel::duplicateScene,
                             onDeleteScene = viewModel::deleteScene,
+                            onOpenProposals = { navController.navigate(PROPOSALS) },
                         )
                     }
                     composable(TopLevel.HOUSEHOLD.route) {
@@ -316,7 +319,11 @@ fun RaumApp(
                         SceneEditorScreen(sceneId = sceneId, rooms = state.rooms.map { it.room }, onClose = { navController.popBackStack() })
                     }
                     composable(TopLevel.AUTOMATIONS.route) {
-                        AutomationsScreen(onEdit = { a -> navController.navigate(if (a == null) AUTOMATION_NEW else "automations/${a.id}/edit") })
+                        AutomationsScreen(
+                            onEdit = { a -> navController.navigate(if (a == null) AUTOMATION_NEW else "automations/${a.id}/edit") },
+                            proposals = state.automationProposals,
+                            onOpenProposals = { navController.navigate(PROPOSALS) },
+                        )
                     }
                     composable(AUTOMATION_NEW) {
                         AutomationEditorScreen(automationId = null, onClose = { navController.popBackStack() })
@@ -326,7 +333,10 @@ fun RaumApp(
                         AutomationEditorScreen(automationId = id, onClose = { navController.popBackStack() })
                     }
                     composable(TopLevel.SETTINGS.route) {
-                        SettingsScreen(state = state, onOpenMaintenance = { navController.navigate(MAINTENANCE) })
+                        SettingsScreen(state = state, onOpenMaintenance = { navController.navigate(MAINTENANCE) }, onOpenProposals = { navController.navigate(PROPOSALS) })
+                    }
+                    composable(PROPOSALS) {
+                        app.raum.ui.proposals.ProposalsScreen(onClose = { navController.popBackStack() })
                     }
                     composable(MAINTENANCE) {
                         MaintenanceScreen(vm = koinViewModel(), onClose = { navController.popBackStack(TopLevel.SETTINGS.route, inclusive = false) })
@@ -343,6 +353,9 @@ fun RaumApp(
                 contentColor = if (error) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.inverseOnSurface,
             )
         }
+
+    // KI-Assistent möchte sich verbinden – auf jedem Bildschirm bestätigen
+    app.raum.ui.proposals.AgentPairingDialog()
 
     val detailDevice = detailDeviceId?.let { id -> state.devices.firstOrNull { it.id.toString() == id } }
     if (detailDevice != null) {
