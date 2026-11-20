@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="{{LANG}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>{{TITLE}}</title>
+<style>
+:root{--ink:#10131F;--soft:rgba(16,19,31,.62);--glass:rgba(255,255,255,.86);--chip:rgba(16,19,31,.07);--accent:#5B47B0;--warn:#B3261E;--ok:#2E8B4E}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:linear-gradient(170deg,#2B3566,#A85A7A 60%,#EBA37E);background-attachment:fixed;padding:28px 16px}
+.brand{color:#fff;font-weight:600;font-size:22px;margin:0 4px 18px}
+.card{max-width:440px;margin:0 auto;background:var(--glass);border-radius:28px;padding:24px 20px;box-shadow:0 12px 40px rgba(10,8,30,.25)}
+h1{margin:0 0 6px;font-size:26px;font-weight:500}
+p{margin:0 0 16px;color:var(--soft);font-size:15px;line-height:1.45}
+label{display:block;font-size:12px;font-weight:600;letter-spacing:1.2px;text-transform:uppercase;color:var(--soft);margin:14px 0 6px}
+input,select{width:100%;height:52px;border-radius:16px;border:1px solid rgba(16,19,31,.16);background:#fff;padding:0 14px;font-size:17px;color:var(--ink)}
+input:focus,select:focus{outline:2px solid var(--accent);outline-offset:1px}
+button{width:100%;height:56px;margin-top:22px;border:0;border-radius:28px;background:var(--ink);color:#fff;font-size:17px;font-weight:600}
+button:disabled{opacity:.5}
+.hint{margin-top:18px;padding:12px 14px;border-radius:16px;background:var(--chip);font-size:13px;color:var(--soft);line-height:1.45}
+.status{margin-top:16px;font-size:15px;font-weight:600;min-height:20px}
+.status.ok{color:var(--ok)}.status.fail{color:var(--warn)}
+textarea{width:100%;min-height:96px;border-radius:16px;border:1px solid rgba(16,19,31,.16);background:#fff;padding:12px 14px;font-size:15px;color:var(--ink);font-family:ui-monospace,Menlo,monospace;word-break:break-all}
+.steps{margin:0 0 4px;padding-left:20px;color:var(--soft);font-size:14px;line-height:1.5}
+.steps li{margin-bottom:4px}
+.hidden{display:none}
+.lock{display:flex;gap:8px;align-items:center;margin-top:14px;font-size:12px;color:var(--soft)}
+</style>
+</head>
+<body>
+<div class="brand">raum.</div>
+<main class="card">
+  <h1>{{TITLE}}</h1>
+  <p>{{INTRO}}</p>
+  <ol class="steps">
+    <li>{{STEP1}}</li>
+    <li>{{STEP2}}</li>
+    <li>{{STEP3}}</li>
+  </ol>
+  <form id="f" autocomplete="on">
+    <div id="icloud" class="hidden">
+      <label for="u">{{USER}}</label>
+      <input id="u" name="username" type="email" autocomplete="username" inputmode="email" autocapitalize="off" spellcheck="false">
+      <label for="p">{{PASSWORD}}</label>
+      <input id="p" name="password" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="xxxx-xxxx-xxxx-xxxx">
+    </div>
+    <div id="link" class="hidden">
+      <label for="l">{{LINK}}</label>
+      <textarea id="l" name="link" autocapitalize="off" spellcheck="false" inputmode="url" placeholder="https://calendar.google.com/calendar/ical/…/basic.ics"></textarea>
+    </div>
+    <button id="b" type="submit">{{SUBMIT}}</button>
+  </form>
+  <div id="s" class="status" role="status" aria-live="polite"></div>
+  <div class="lock"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg>{{LOCK}}</div>
+</main>
+<script>
+(function(){
+"use strict";
+var T={busy:{{T_BUSY}},ok:{{T_OK}},fail:{{T_FAIL}},expired:{{T_EXPIRED}},nokey:{{T_NOKEY}},net:{{T_NET}}},MODE={{MODE}};
+
+// --- SHA-256 / HMAC (WebCrypto gibt es ohne HTTPS nicht) ---
+var K=new Uint32Array([0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2]);
+function rr(x,n){return (x>>>n)|(x<<(32-n));}
+function sha256(msg){
+  var l=msg.length,bl=((l+9+63)>>6)<<6,m=new Uint8Array(bl);m.set(msg);m[l]=0x80;
+  var dv=new DataView(m.buffer);dv.setUint32(bl-4,(l*8)>>>0);dv.setUint32(bl-8,Math.floor(l/0x20000000));
+  var H=new Uint32Array([0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19]),W=new Uint32Array(64);
+  for(var o=0;o<bl;o+=64){
+    for(var i=0;i<16;i++)W[i]=dv.getUint32(o+i*4);
+    for(i=16;i<64;i++){var x=W[i-15],y=W[i-2];W[i]=(W[i-16]+(rr(x,7)^rr(x,18)^(x>>>3))+W[i-7]+(rr(y,17)^rr(y,19)^(y>>>10)))|0;}
+    var a=H[0],b=H[1],c=H[2],d=H[3],e=H[4],f=H[5],g=H[6],h=H[7];
+    for(i=0;i<64;i++){
+      var t1=(h+(rr(e,6)^rr(e,11)^rr(e,25))+((e&f)^(~e&g))+K[i]+W[i])|0;
+      var t2=((rr(a,2)^rr(a,13)^rr(a,22))+((a&b)^(a&c)^(b&c)))|0;
+      h=g;g=f;f=e;e=(d+t1)|0;d=c;c=b;b=a;a=(t1+t2)|0;
+    }
+    H[0]+=a;H[1]+=b;H[2]+=c;H[3]+=d;H[4]+=e;H[5]+=f;H[6]+=g;H[7]+=h;
+  }
+  var out=new Uint8Array(32),ov=new DataView(out.buffer);for(i=0;i<8;i++)ov.setUint32(i*4,H[i]);return out;
+}
+function cat(){var n=0,i;for(i=0;i<arguments.length;i++)n+=arguments[i].length;var r=new Uint8Array(n),p=0;for(i=0;i<arguments.length;i++){r.set(arguments[i],p);p+=arguments[i].length;}return r;}
+function hmac(key,msg){var k=new Uint8Array(64);k.set(key.length>64?sha256(key):key);var ip=new Uint8Array(64),op=new Uint8Array(64);for(var i=0;i<64;i++){ip[i]=k[i]^0x36;op[i]=k[i]^0x5c;}return sha256(cat(op,sha256(cat(ip,msg))));}
+function utf8(s){return new TextEncoder().encode(s);}
+function b64(u){var s="";for(var i=0;i<u.length;i++)s+=String.fromCharCode(u[i]);return btoa(s).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");}
+function unb64(s){s=s.replace(/-/g,"+").replace(/_/g,"/");while(s.length%4)s+="=";var b=atob(s),u=new Uint8Array(b.length);for(var i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u;}
+function seal(key,nonce,plain){
+  var ek=sha256(cat(utf8("raum-enc"),key)),mk=sha256(cat(utf8("raum-mac"),key)),c=new Uint8Array(plain.length);
+  for(var blk=0;blk*32<plain.length;blk++){
+    var ks=sha256(cat(ek,nonce,new Uint8Array([blk>>>24&255,blk>>>16&255,blk>>>8&255,blk&255])));
+    for(var j=0;j<32&&blk*32+j<plain.length;j++)c[blk*32+j]=plain[blk*32+j]^ks[j];
+  }
+  return {n:b64(nonce),c:b64(c),t:b64(hmac(mk,cat(nonce,c)))};
+}
+if(typeof window==="undefined"||!window.document){globalThis.raumSeal=seal;return;}
+document.getElementById(MODE==="link"?"link":"icloud").className="";
+var multi=MODE==="link";
+
+// --- Ablauf ---
+var m=/[#&]k=([A-Za-z0-9_-]+)/.exec(location.hash),key=m?unb64(m[1]):null;
+try{history.replaceState(null,"",location.pathname);}catch(_){}
+var st=document.getElementById("s"),btn=document.getElementById("b"),seen=0;
+function show(t,cls){st.textContent=t||"";st.className="status"+(cls?" "+cls:"");}
+if(!key||key.length!==32){show(T.nokey,"fail");btn.disabled=true;}
+function poll(n){
+  fetch(location.pathname+"/s",{cache:"no-store"}).then(function(r){return r.json();}).then(function(j){
+    if((j.d||0)>seen){seen=j.d;show(T.ok,"ok");
+      if(multi){document.getElementById("l").value="";btn.disabled=false;}
+      else{btn.disabled=true;document.getElementById("p").value="";}}
+    else if(j.s==="fail"){show(T.fail+(j.m?" – "+j.m:""),"fail");btn.disabled=false;}
+    else if(j.s==="expired"){show(T.expired,"fail");btn.disabled=true;}
+    else if(n<80)setTimeout(function(){poll(n+1);},1500);
+  }).catch(function(){if(n<80)setTimeout(function(){poll(n+1);},2000);else show(T.net,"fail");});
+}
+document.getElementById("f").addEventListener("submit",function(ev){
+  ev.preventDefault();if(!key)return;
+  var data=multi?{k:"link",l:document.getElementById("l").value.trim()}
+    :{k:"icloud",u:document.getElementById("u").value.trim(),p:document.getElementById("p").value.trim()};
+  if(multi?!data.l:(!data.u||!data.p))return;
+  var nonce=new Uint8Array(16);crypto.getRandomValues(nonce);
+  var body=seal(key,nonce,utf8(JSON.stringify(data)));
+  btn.disabled=true;show(T.busy);
+  fetch(location.pathname,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),cache:"no-store"})
+    .then(function(r){if(r.status===429)throw 0;return r.json();}).then(function(j){if(j.s==="expired"){show(T.expired,"fail");return;}seen=j.d||0;poll(0);})
+    .catch(function(){show(T.net,"fail");btn.disabled=false;});
+});
+})();
+</script>
+</body>
+</html>

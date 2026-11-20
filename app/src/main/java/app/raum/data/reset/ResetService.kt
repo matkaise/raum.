@@ -46,6 +46,7 @@ class ResetService(
     private val sonos: app.raum.sonos.SonosService,
     private val tabOrders: app.raum.data.preferences.TabOrderStore? = null,
     private val agents: app.raum.agent.AgentService? = null,
+    private val calendar: app.raum.calendar.CalendarService? = null,
 ) {
     /**
      * Übergabe, Schritt 1: allen anderen Apps (Apple Home, Google Home …) den Zugriff auf alle Geräte entziehen –
@@ -88,6 +89,8 @@ class ResetService(
         grohe.clearAll()
         // MOVA-Konto gehört den bisherigen Bewohnern
         mova.clearAll()
+        // iCloud-Zugang, Kalender-Links und Termine gehören den bisherigen Bewohnern
+        calendar?.clearAll()
         // Gemerkte Lautsprecher-Adressen gehören zum alten Netz
         sonos.clearAll()
         // Reihenfolge der Leisten: neue Bewohner beginnen mit der Standardfolge

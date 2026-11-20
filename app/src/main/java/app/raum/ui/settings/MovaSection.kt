@@ -16,7 +16,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import app.raum.mova.HandoffPageTexts
-import app.raum.mova.HandoffPhase
+import app.raum.platform.network.HandoffPhase
 import app.raum.mova.MovaHandoff
 import app.raum.mova.MovaHandoffPage
 import app.raum.ui.components.QrCode

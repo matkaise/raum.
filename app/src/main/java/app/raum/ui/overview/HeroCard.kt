@@ -1,6 +1,11 @@
 package app.raum.ui.overview
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -88,7 +93,7 @@ private val TimeFormat = DateTimeFormatter.ofPattern("HH:mm")
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun HomeHero(state: HomeUiState, scene: SkyScene, onOpenForecast: ((Int) -> Unit)?, onOpenProposals: () -> Unit = {}) {
+fun HomeHero(state: HomeUiState, scene: SkyScene, onOpenForecast: ((Int) -> Unit)?, onOpenProposals: () -> Unit = {}, onSleep: () -> Unit = {}) {
     val now = scene.now
     val climate = climateOf(state, scene.outdoorSensorId)
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
@@ -98,7 +103,15 @@ fun HomeHero(state: HomeUiState, scene: SkyScene, onOpenForecast: ((Int) -> Unit
                 style = app.raum.ui.theme.SkyTextStyle, color = SkyTextSoft, fontSize = 18.sp, fontWeight = FontWeight.Medium,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
-            Text(now.format(TimeFormat), style = app.raum.ui.theme.SkyTextStyle, color = SkyText, fontSize = 104.sp, fontWeight = FontWeight.Light, lineHeight = 108.sp, letterSpacing = (-3).sp)
+            // Langer Druck auf die Uhr: Bildschirm aus (früher der Mond in der Leiste)
+            val sleepLabel = stringResource(R.string.sleep_now)
+            val sleep by androidx.compose.runtime.rememberUpdatedState(onSleep)
+            Text(
+                now.format(TimeFormat), style = app.raum.ui.theme.SkyTextStyle, color = SkyText, fontSize = 104.sp, fontWeight = FontWeight.Light, lineHeight = 108.sp, letterSpacing = (-3).sp,
+                modifier = Modifier
+                    .pointerInput(Unit) { detectTapGestures(onLongPress = { sleep() }) }
+                    .semantics { onLongClick(sleepLabel) { sleep(); true } },
+            )
             Spacer(Modifier.weight(1f).heightIn(min = 10.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 climate.celsius?.let { c ->

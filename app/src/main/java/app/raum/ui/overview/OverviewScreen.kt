@@ -69,6 +69,10 @@ fun OverviewScreen(
     /** Reihe „Gerade aktiv“ (Musik, Haushalt) unter den Favoriten – leer, wenn nichts läuft oder alles aus ist. */
     activeRow: @Composable () -> Unit = {},
     onOpenProposals: () -> Unit = {},
+    /** Langer Druck auf die Uhr: Bildschirm in den Ruhezustand */
+    onSleep: () -> Unit = {},
+    /** Tagesband „Heute“ aus dem Kalender direkt unter dem Kopf – leer ohne verbundenen Kalender. */
+    dayBand: @Composable () -> Unit = {},
 ) {
     var forecastDay by remember { mutableStateOf<Int?>(null) }
     val finished = rememberFinishedScene(state.runningSceneId)
@@ -78,7 +82,8 @@ fun OverviewScreen(
         Modifier.fillMaxSize().verticalScroll(scroll)
             .padding(start = 8.dp, end = 24.dp, top = 24.dp, bottom = 32.dp),
     ) {
-        HomeHero(state, scene, onOpenForecast = if (scene.days.isNotEmpty()) ({ forecastDay = it }) else null, onOpenProposals = onOpenProposals)
+        HomeHero(state, scene, onOpenForecast = if (scene.days.isNotEmpty()) ({ forecastDay = it }) else null, onOpenProposals = onOpenProposals, onSleep = onSleep)
+        dayBand()
 
         SkySection(stringResource(R.string.favorites), top = 24.dp)
         if (state.favorites.isEmpty()) {

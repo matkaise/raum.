@@ -153,7 +153,7 @@ val appModule = module {
 
     // --- Stabilisierung (M7) ---
     single { BackupService(get(), get(), get(), get(), get()) }
-    single { ResetService(androidContext(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get<app.raum.data.preferences.TabOrderStore>(), agents = get()) }
+    single { ResetService(androidContext(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get<app.raum.data.preferences.TabOrderStore>(), agents = get(), calendar = get()) }
     single { UpdateInstaller(androidContext(), get(), get()) }
 
     // --- Erstinbetriebnahme ---
@@ -240,7 +240,17 @@ val appModule = module {
         )
     }
 
-    single { CoreStartup(get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
+    // Kalender (iCloud per CalDAV, Google und andere per Link; nur lesen – ab Werk aus). Zugänge und Links im Keystore.
+    single {
+        app.raum.calendar.CalendarService(
+            store = app.raum.calendar.CalendarPrefs(androidContext()), secrets = get(),
+            http = app.raum.calendar.SocketCalHttp("raum-panel/${BuildConfig.VERSION_NAME}"),
+            log = get(), strings = get(), network = get(),
+            cacheFile = File(androidContext().noBackupFilesDir, "calendar_cache.json"),
+        )
+    }
+
+    single { CoreStartup(get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), calendar = get()) }
 
     single { DeviceService(get(), get(), get(), get(), get(), get()) }
     single { SceneRunner(get(), get(), get(), get()) }

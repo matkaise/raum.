@@ -30,6 +30,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.DeviceHub
 import androidx.compose.material.icons.outlined.Home
@@ -112,6 +113,7 @@ enum class SettingsSection(@StringRes val titleRes: Int, val icon: ImageVector, 
     REGION(R.string.settings_language_region, Icons.Outlined.Language, SettingsGroup.HOME),
     WEATHER(R.string.settings_weather, Icons.Outlined.Cloud, SettingsGroup.HOME),
     HOME_CONNECT(R.string.settings_home_connect, Icons.Outlined.Kitchen, SettingsGroup.SERVICES),
+    CALENDAR(R.string.settings_calendar, Icons.Outlined.CalendarMonth, SettingsGroup.SERVICES),
     GROHE(R.string.settings_grohe, Icons.Outlined.WaterDrop, SettingsGroup.SERVICES),
     MOVA(R.string.settings_mova, Icons.Outlined.SmartToy, SettingsGroup.SERVICES),
     SONOS(R.string.settings_sonos, Icons.Outlined.Speaker, SettingsGroup.SERVICES),
@@ -188,6 +190,7 @@ fun SettingsScreen(
                         SettingsSection.AGENTS -> AgentsSection(onOpenProposals)
                         SettingsSection.WEATHER -> WeatherSection(state, viewModel, onOpenRegion = { section = SettingsSection.REGION })
                         SettingsSection.HOME_CONNECT -> HomeConnectSection()
+                        SettingsSection.CALENDAR -> CalendarSection()
                         SettingsSection.GROHE -> GroheSection()
                         SettingsSection.MOVA -> MovaSection()
                         SettingsSection.SONOS -> SonosSection()
@@ -243,6 +246,7 @@ private fun status(s: SettingsSection, state: HomeUiState, vm: SettingsViewModel
     }
     SettingsSection.WEATHER -> SectionStatus(weatherSummary(vm))
     SettingsSection.HOME_CONNECT -> SectionStatus(homeConnectSummary())
+    SettingsSection.CALENDAR -> SectionStatus(calendarSummary())
     SettingsSection.GROHE -> SectionStatus(groheSummary())
     SettingsSection.MOVA -> SectionStatus(movaSummary())
     SettingsSection.SONOS -> SectionStatus(sonosSummary())

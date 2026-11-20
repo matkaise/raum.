@@ -29,6 +29,8 @@ import androidx.compose.material.icons.filled.Kitchen
 import androidx.compose.material.icons.outlined.Kitchen
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.outlined.MusicNote
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.outlined.CalendarMonth
 import app.raum.sonos.SonosService
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -54,6 +56,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -80,7 +85,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
@@ -115,6 +119,7 @@ private enum class TopLevel(val route: String, @StringRes val shortLabelRes: Int
     MUSIC("music", R.string.nav_music, Icons.Outlined.MusicNote, Icons.Filled.MusicNote),
     DEVICES("devices", R.string.nav_devices, Icons.Outlined.Devices, Icons.Filled.Devices),
     AUTOMATIONS("automations", R.string.nav_automations_short, Icons.Outlined.AutoMode, Icons.Filled.AutoMode),
+    CALENDAR("calendar", R.string.nav_calendar, Icons.Outlined.CalendarMonth, Icons.Filled.CalendarMonth),
     SETTINGS("settings", R.string.nav_settings, Icons.Outlined.Settings, Icons.Filled.Settings),
 }
 
@@ -135,11 +140,13 @@ fun RaumApp(
     grohe: app.raum.grohe.GroheService = koinInject(),
     mova: app.raum.mova.MovaService = koinInject(),
     sonos: SonosService = koinInject(),
+    calendar: app.raum.calendar.CalendarService = koinInject(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val household by homeConnect.state.collectAsStateWithLifecycle()
     val groheState by grohe.state.collectAsStateWithLifecycle()
     val movaState by mova.state.collectAsStateWithLifecycle()
+    val calendarActive by remember(calendar) { calendar.state.map { it.active }.distinctUntilChanged() }.collectAsStateWithLifecycle(initialValue = calendar.state.value.active)
     // Nur „gefunden ja/nein“ – sonst würde die ganze App bei jeder Sonos-Abfrage neu zusammengesetzt
     val sonosActive by remember(sonos) { sonos.state.map { it.active }.distinctUntilChanged() }.collectAsStateWithLifecycle(initialValue = false)
     val openMusicGroup by requests.openMusicGroup.collectAsStateWithLifecycle()
@@ -209,9 +216,10 @@ fun RaumApp(
                     TopLevel.HOUSEHOLD.takeUnless { household.active || groheState.active || movaState.active },
                     // „Musik“ erst, wenn Sonos-Lautsprecher gefunden sind
                     TopLevel.MUSIC.takeUnless { sonosActive },
+                    // „Kalender“ erst, wenn iCloud oder ein Link verbunden ist
+                    TopLevel.CALENDAR.takeUnless { calendarActive },
                 ),
                 onNavigate = { navController.navigateTopLevel(it) },
-                onSleep = display::sleepNow,
             )
             // Eigene Ebene für den Inhalt: Ein Animationsschritt des Himmels dahinter setzt ihn nur als fertiges Bild ein,
             // statt jede Seite neu aufzubereiten. Scrollen irgendwo hält den Himmel an.
@@ -235,6 +243,8 @@ fun RaumApp(
                             onRunScene = viewModel::runScene,
                             onOpenRoom = { navController.openRoomFromOverview(it) },
                             onOpenProposals = { navController.navigate(PROPOSALS) },
+                            onSleep = display::sleepNow,
+                            dayBand = { app.raum.ui.calendar.TodayBand(sky, onOpen = { navController.navigateTopLevel(TopLevel.CALENDAR) }) },
                             activeRow = {
                                 app.raum.ui.overview.ActiveRow(
                                     sonos, household, homeConnect, groheState, movaState,
@@ -311,6 +321,9 @@ fun RaumApp(
                             onOpenSettings = { requests.openSettings.value = "SONOS" },
                         )
                     }
+                    composable(TopLevel.CALENDAR.route) {
+                        app.raum.ui.calendar.CalendarScreen(onOpenSettings = { requests.openSettings.value = "CALENDAR" })
+                    }
                     composable(SCENE_NEW) {
                         SceneEditorScreen(sceneId = null, rooms = state.rooms.map { it.room }, onClose = { navController.popBackStack() })
                     }
@@ -383,63 +396,63 @@ fun RaumApp(
 
 
 /**
- * Navigation als schwebende Glasleiste links (Entwurf „Himmel“): fünf Hauptbereiche (sechs mit „Haushalt“),
- * darunter Einstellungen und Ruhezustand als runde Knöpfe.
+ * Navigation als schmale Glasleiste links (Entwurf „Navigation B“): nur Symbole, der gewählte Bereich zeigt zusätzlich
+ * seinen Namen. Einstellungen unten in derselben Leiste. Ruhezustand: langer Druck auf die Uhr der Übersicht oder
+ * Einstellungen › Display.
  */
 @Composable
-private fun GlassRail(selected: TopLevel?, hidden: Set<TopLevel>, onNavigate: (TopLevel) -> Unit, onSleep: () -> Unit) {
+private fun GlassRail(selected: TopLevel?, hidden: Set<TopLevel>, onNavigate: (TopLevel) -> Unit) {
     Column(
-        Modifier.fillMaxHeight().width(120.dp)
-            .background(Brush.horizontalGradient(listOf(Color.Black.copy(alpha = 0.24f), Color.Transparent)))
-            .padding(top = 22.dp, bottom = 20.dp),
+        Modifier.fillMaxHeight().width(RailWidth)
+            .background(Brush.horizontalGradient(listOf(Color.Black.copy(alpha = 0.22f), Color.Transparent)))
+            .padding(top = 20.dp, bottom = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text("raum.", fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = Color.White, style = app.raum.ui.theme.SkyTextStyle)
-        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-            // Reihenfolge per langem Druck wie auf dem iPhone-Homescreen; Einstellungen und Ruhe bleiben unten
+        Text("raum.", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = Color.White, style = app.raum.ui.theme.SkyTextStyle)
+        Spacer(Modifier.height(14.dp))
+        Column(
+            Modifier.weight(1f).width(70.dp).clip(RoundedCornerShape(35.dp)).background(Color.White.copy(alpha = 0.14f))
+                .border(1.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(35.dp)).padding(vertical = 5.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            // Reihenfolge per langem Druck wie auf dem iPhone-Homescreen; Einstellungen bleiben unten
             val order = app.raum.ui.components.rememberTabOrder("nav")
             val shown = order.sort(TopLevel.entries.filter { it != TopLevel.SETTINGS && it !in hidden }) { it.name }
-            Box(
-                Modifier.clip(RoundedCornerShape(40.dp)).background(Color.White.copy(alpha = 0.14f))
-                    .border(1.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(40.dp)).padding(5.dp),
-            ) {
-                app.raum.ui.components.ReorderableLine(
-                    shown.map { it.name }, itemWidth = 78.dp, itemHeight = 72.dp, spacing = 2.dp,
-                    onReorder = { keys -> order.reorder(shown.map { it.name }, keys) },
-                    vertical = true, shape = RoundedCornerShape(36.dp),
-                ) { k ->
-                    val dest = TopLevel.valueOf(k)
-                    val on = dest == selected
-                    Column(
-                        Modifier.width(78.dp).height(72.dp).clip(RoundedCornerShape(36.dp))
-                            .background(if (on) Color.White else Color.Transparent)
-                            .clickable { onNavigate(dest) },
-                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
-                    ) {
-                        val fg = if (on) Color(0xFF10131F) else Color.White
-                        Icon(if (on) dest.selectedIcon else dest.icon, null, Modifier.size(26.dp), tint = fg)
-                        Spacer(Modifier.height(3.dp))
-                        Text(stringResource(dest.shortLabelRes), color = fg, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                    }
-                }
+            app.raum.ui.components.ReorderableLine(
+                shown.map { it.name }, itemWidth = 60.dp, itemHeight = 60.dp, spacing = 6.dp,
+                onReorder = { keys -> order.reorder(shown.map { it.name }, keys) },
+                vertical = true, shape = RoundedCornerShape(30.dp),
+            ) { k ->
+                val dest = TopLevel.valueOf(k)
+                RailItem(dest.icon, dest.selectedIcon, stringResource(dest.shortLabelRes), dest == selected) { onNavigate(dest) }
             }
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            RailCircle(if (selected == TopLevel.SETTINGS) Icons.Filled.Settings else Icons.Outlined.Settings, stringResource(R.string.nav_settings), selected == TopLevel.SETTINGS) {
+            Spacer(Modifier.weight(1f))
+            Box(Modifier.padding(bottom = 6.dp).width(32.dp).height(1.dp).background(Color.White.copy(alpha = 0.3f)))
+            RailItem(Icons.Outlined.Settings, Icons.Filled.Settings, stringResource(R.string.nav_settings), selected == TopLevel.SETTINGS, showLabel = false) {
                 onNavigate(TopLevel.SETTINGS)
             }
-            RailCircle(Icons.Outlined.Bedtime, stringResource(R.string.sleep_now), false, onSleep)
         }
     }
 }
 
+private val RailWidth = 84.dp
+
+/** Ein Eintrag der Leiste: nur das Symbol; gewählt weiß hinterlegt und mit Namen darunter (Einstellungen: zu lang, nur Symbol). */
 @Composable
-private fun RailCircle(icon: ImageVector, label: String, on: Boolean, onClick: () -> Unit) {
-    Box(
-        Modifier.size(56.dp).clip(CircleShape).background(if (on) Color.White else Color.White.copy(alpha = 0.14f))
-            .border(1.dp, Color.White.copy(alpha = 0.2f), CircleShape).clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) { Icon(icon, label, tint = if (on) Color(0xFF10131F) else Color.White) }
+private fun RailItem(icon: ImageVector, selectedIcon: ImageVector, label: String, on: Boolean, showLabel: Boolean = true, onClick: () -> Unit) {
+    Column(
+        Modifier.size(60.dp).clip(RoundedCornerShape(30.dp)).background(if (on) Color.White else Color.Transparent)
+            .clickable(onClickLabel = label, onClick = onClick)
+            .semantics(mergeDescendants = true) { contentDescription = label; if (on) selected = true },
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+    ) {
+        val fg = if (on) Color(0xFF10131F) else Color.White
+        Icon(if (on) selectedIcon else icon, null, Modifier.size(if (on && showLabel) 22.dp else 26.dp), tint = fg)
+        if (on && showLabel) {
+            Spacer(Modifier.height(2.dp))
+            Text(label, color = fg, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, letterSpacing = 0.sp, softWrap = false)
+        }
+    }
 }
 
 /** „Alle Lichter aus“ bzw. „3 Lichter an“. */
