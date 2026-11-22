@@ -60,6 +60,22 @@ class MovaMapTest {
     }
 
     @Test
+    fun `empty live frame after cleaning shows the saved map with the live robot position`() {
+        // Gespeicherte Karte (saveMapId → Pixel = Raum | Wandbits << 5): Wand an Raum 3, Raum 3, Raum 4, Rand von Raum 4
+        val savedPx = byteArrayOf(((2 shl 5) or 3).toByte(), 3, 4, ((1 shl 7) or 4).toByte())
+        val saved = frame(2, 2, savedPx, """{"saveMapId":5,"seg_inf":{"3":{"type":6},"4":{"type":9}}}""", charger = 27 to 382)
+        // Live-Bild nach der Reinigung: alle Pixel 0, Roboter in der Station
+        val live = frame(3, 3, ByteArray(9), """{"fsm":0,"completeFlag":1,"rism":"${b64url(deflate(saved))}"}""", robot = 27 to 382, charger = 27 to 382)
+        val m = MovaMapDecoder.parseVacuum(MovaMapDecoder.unpackVacuum(b64url(deflate(live)), null, null)!!)!!
+        assertEquals(2, m.width)
+        assertEquals(VacuumMap.WALL, m.cell(0, 0))
+        assertEquals(listOf(3, 4), m.rooms.map { it.id })
+        assertEquals(listOf(6, 9), m.rooms.map { it.type })
+        assertEquals(MovaPoint(27, 382), m.robot)
+        assertEquals(MovaPoint(27, 382), m.charger)
+    }
+
+    @Test
     fun `encrypted vacuum map is opened with the key from the object name and the model iv`() {
         val plain = deflate(frame(1, 1, byteArrayOf(4), "{}"))
         val key = "abc123"; val iv = MovaMapDecoder.ivFor("mova.vacuum.r5979a")!!

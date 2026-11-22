@@ -110,7 +110,14 @@ object MovaMapDecoder {
     private fun i16(b: ByteArray, o: Int) = ((b[o].toInt() and 0xFF) or (b[o + 1].toInt() shl 8)).toShort().toInt()
 
     /** Entpacktes „I“-Bild → Karte. */
-    fun parseVacuum(b: ByteArray): VacuumMap? {
+    fun parseVacuum(b: ByteArray): VacuumMap? = parseVacuum(b, useSaved = true)
+
+    /**
+     * @param useSaved Nach einer abgeschlossenen Reinigung (Sauger in der Station) ist das Live-Bild leer – alle
+     * Pixel 0, gemessen am V70 am 22.11.2026. Dann die im Live-Bild eingebettete gespeicherte Karte („rism“) zeigen,
+     * mit Position und Spur aus dem Live-Bild, soweit vorhanden.
+     */
+    private fun parseVacuum(b: ByteArray, useSaved: Boolean): VacuumMap? {
         if (b.size < HEADER) return null
         val grid = i16(b, 17).coerceAtLeast(1)
         val w = i16(b, 19); val h = i16(b, 21)
@@ -161,8 +168,13 @@ object MovaMapDecoder {
             if (c in VacuumMap.ROOM_IDS) { sumX[c] += x; sumY[c] += y; count[c]++ }
         }
         // Namen/Arten stehen im Live-Bild nicht immer – dann in der eingebetteten gespeicherten Karte („rism“)
-        val info = (json?.get("seg_inf") as? JsonObject)
-            ?: (json?.get("rism") as? JsonPrimitive)?.contentOrNull?.let { unpackVacuum(it, null, null) }?.let { savedInfo(it) }
+        val saved = if (useSaved) (json?.get("rism") as? JsonPrimitive)?.contentOrNull?.let { unpackVacuum(it, null, null) } else null
+        val robot = MovaPoint(i16(b, 5), i16(b, 7), i16(b, 9)).takeUnless { it.x == 0 && it.y == 0 }
+        val tr = trace((json?.get("tr") as? JsonPrimitive)?.contentOrNull)
+        if (saved != null && (1..63).none { count[it] > 0 }) {
+            parseVacuum(saved, useSaved = false)?.let { s -> return s.copy(robot = robot ?: s.robot, trace = tr.ifEmpty { s.trace }) }
+        }
+        val info = (json?.get("seg_inf") as? JsonObject) ?: saved?.let { savedInfo(it) }
         val rooms = (1..63).filter { count[it] > 0 }.map { id ->
             val o = info?.get(id.toString()) as? JsonObject
             val name = (o?.get("name") as? JsonPrimitive)?.contentOrNull?.let { n ->
@@ -170,11 +182,9 @@ object MovaMapDecoder {
             }.orEmpty()
             MovaRoom(id, name, (o?.get("type") as? JsonPrimitive)?.intOrNull ?: 0, sumX[id].toFloat() / count[id], sumY[id].toFloat() / count[id], count[id])
         }
-        val robot = MovaPoint(i16(b, 5), i16(b, 7), i16(b, 9))
         val charger = MovaPoint(i16(b, 11), i16(b, 13), i16(b, 15))
         return VacuumMap(w, h, grid, left, top, cells, rooms,
-            robot.takeUnless { it.x == 0 && it.y == 0 }, charger.takeUnless { it.x == 0 && it.y == 0 },
-            trace((json?.get("tr") as? JsonPrimitive)?.contentOrNull))
+            robot, charger.takeUnless { it.x == 0 && it.y == 0 }, tr)
     }
 
     /** „tr“: S/M/W = neuer Strich ab absoluter Position, L = relativer Schritt, l = Fortsetzung ab absoluter Position. */
