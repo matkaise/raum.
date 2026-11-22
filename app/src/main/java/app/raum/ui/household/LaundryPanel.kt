@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -144,6 +145,11 @@ fun ColumnScope.LaundryPanel(a: HcAppliance, programs: List<HcProgram>, vm: Hous
 
     val offline = !a.connected
     val editable = !active && !offline
+    // Waschen/Trocknen: echte Vorgaben erst nach Auswahl am Gerät (sonst „Drehzahl: Aus“ für jedes Programm)
+    val ready = editable && op == OperationState.READY
+    LaunchedEffect(program?.key, program?.refined, ready) {
+        if (laundry && ready && program != null && !program.refined) { kotlinx.coroutines.delay(1200); vm.refine(a.haId, program.key) }
+    }
     val ringColor = if (finished) HcColors.Done else accent
 
     Row(Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
@@ -303,7 +309,10 @@ fun ColumnScope.LaundryPanel(a: HcAppliance, programs: List<HcProgram>, vm: Hous
                             val delayDef = program.option(HcKeys.START_IN_RELATIVE)
                             // Bis zur gewählten Uhrzeit, auf die Minute – ist sie schon vorbei, startet er sofort
                             val delay = startAt?.takeIf { delayDef != null }?.let { java.time.Duration.between(now, it).seconds }?.takeIf { it >= 60 }?.let { it / 60 * 60 } ?: 0L
-                            val opts = program.options.mapNotNull { o -> value(o)?.let { o.key to it } }.toMap()
+                            // Nur selbst gewählte Optionen senden – den Rest stellt das Gerät für das Programm selbst ein
+                            // (pauschale Vorgaben wie „Drehzahl: Aus“ lehnt es bei Auto-Programmen ab)
+                            val picked = choices[program.key].orEmpty()
+                            val opts = program.options.filter { it.writable && it.key in picked }.mapNotNull { o -> picked[o.key]?.let(o::fit)?.let { o.key to it } }.toMap()
                                 .filterKeys { it != HcKeys.START_IN_RELATIVE }
                                 .let { m -> if (delay > 0 && delayDef != null) m + (delayDef.key to (delayDef.fit(JsonPrimitive(delay)) ?: JsonPrimitive(delay))) else m }
                                 // „Fertig um“ nur senden, wenn gewählt – sonst startet das Gerät sofort
@@ -363,11 +372,11 @@ private fun commonUnit(labels: List<String>): String {
 @Composable
 private fun OptionGroups(program: HcProgram, value: (HcOptionDef) -> JsonPrimitive?, set: (HcOptionDef, JsonPrimitive) -> Unit, enabled: Boolean, now: Instant, startAt: Instant?, accent: Color, onStartAt: (Instant?) -> Unit) {
     val g = LocalGlass.current
-    val enums = program.options.filter { it.isEnum }.let { list ->
+    val enums = program.options.filter { it.isEnum && it.writable }.let { list ->
         // Bekannte zuerst (Temperatur, Schleudern, Trockenziel), höchstens zwei Gruppen
         list.sortedBy { if (it.key in setOf(HcKeys.WASHER_TEMP, HcKeys.WASHER_SPIN, HcKeys.DRYER_TARGET)) 0 else 1 }.take(2)
     }
-    val bools = program.options.filter { it.isBoolean }
+    val bools = program.options.filter { it.isBoolean && it.writable }
     val delayDef = program.option(HcKeys.START_IN_RELATIVE)
     enums.forEach { o ->
         // Einheit nur einmal in der Überschrift („Schleudern · U/min“), nicht in jedem Feld
@@ -375,9 +384,10 @@ private fun OptionGroups(program: HcProgram, value: (HcOptionDef) -> JsonPrimiti
         val unit = commonUnit(labels)
         Column(Modifier.fillMaxWidth().padding(top = 14.dp)) {
             SectionLabel(if (unit.isNotEmpty()) "${o.name} · $unit" else o.name)
-            Segmented(labels.map { if (unit.isNotEmpty()) it.removeSuffix(" $unit") else it }, o.allowed.indexOf(value(o)?.contentOrNull).coerceAtLeast(0), enabled = enabled) {
-                set(o, JsonPrimitive(o.allowed[it]))
-            }
+            val shown = labels.map { if (unit.isNotEmpty()) it.removeSuffix(" $unit") else it }
+            val sel = o.allowed.indexOf(value(o)?.contentOrNull)
+            if (shown.size <= 6) Segmented(shown, sel.coerceAtLeast(0), enabled = enabled) { set(o, JsonPrimitive(o.allowed[it])) }
+            else ChipStrip(shown, sel, enabled) { set(o, JsonPrimitive(o.allowed[it])) }
         }
     }
     if (bools.isNotEmpty()) Column(Modifier.fillMaxWidth().padding(top = 14.dp)) {
@@ -395,6 +405,25 @@ private fun OptionGroups(program: HcProgram, value: (HcOptionDef) -> JsonPrimiti
         }
     }
     if (delayDef != null) StartTimePicker(now, startAt, (delayDef.max ?: 86_340.0).toLong(), enabled, accent, onStartAt)
+}
+
+/** Viele Werte (Drehzahl: bis zu 17) als waagrecht scrollende Chips – jeder Wert bleibt ganz lesbar. */
+@Composable
+private fun ChipStrip(labels: List<String>, selected: Int, enabled: Boolean, onPick: (Int) -> Unit) {
+    val g = LocalGlass.current
+    val scroll = rememberScrollState()
+    Row(Modifier.fillMaxWidth().horizontalScroll(scroll), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        labels.forEachIndexed { i, l ->
+            val on = i == selected
+            Box(
+                Modifier.height(44.dp).clip(RoundedCornerShape(22.dp)).background(if (on) g.ink else g.chip)
+                    .clickable(enabled = enabled) { onPick(i) }.padding(horizontal = 16.dp),
+                contentAlignment = Alignment.Center,
+            ) { Text(l, color = if (on) inverseInk() else g.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false) }
+        }
+    }
+    // Gewählten Wert sichtbar machen, auch wenn er weit rechts liegt
+    LaunchedEffect(selected, labels.size) { if (selected > 3) scroll.scrollTo((scroll.maxValue * selected / labels.size.coerceAtLeast(1))) }
 }
 
 /** „Fertig um“: auf Viertelstunden, nicht vor Ende der Programmdauer (sonst sofort), nicht über die Grenze. */

@@ -29,6 +29,24 @@ import java.time.ZoneOffset
 
 class HomeConnectTest {
 
+    @Test
+    fun `washer detail - read-only option and current values of the selected program`() {
+        val detail = HcJson.programDetail("""{"data":{"key":"LaundryCare.Washer.Program.Auto30","options":[
+            {"key":"LaundryCare.Washer.Option.SpinSpeed","type":"LaundryCare.Washer.EnumType.SpinSpeed","constraints":{"allowedvalues":[
+              "LaundryCare.Washer.EnumType.SpinSpeed.Off","LaundryCare.Washer.EnumType.SpinSpeed.Auto"],"default":"LaundryCare.Washer.EnumType.SpinSpeed.Off","access":"read"}},
+            {"key":"LaundryCare.Washer.Option.Temperature","type":"LaundryCare.Washer.EnumType.Temperature","constraints":{"allowedvalues":[
+              "LaundryCare.Washer.EnumType.Temperature.Cold","LaundryCare.Washer.EnumType.Temperature.GC30"],"access":"readWrite"}}]}}""")!!
+        assertFalse(detail.option("LaundryCare.Washer.Option.SpinSpeed")!!.writable)
+        assertTrue(detail.option("LaundryCare.Washer.Option.Temperature")!!.writable)
+        val current = HcJson.program("""{"data":{"key":"LaundryCare.Washer.Program.Auto30","options":[
+            {"key":"LaundryCare.Washer.Option.SpinSpeed","value":"LaundryCare.Washer.EnumType.SpinSpeed.Auto"},
+            {"key":"LaundryCare.Washer.Option.Temperature","value":"LaundryCare.Washer.EnumType.Temperature.Unknown"}]}}""")!!.second
+        val merged = detail.withCurrent(current.associate { it.key to it.value })
+        // Gemeldeter Wert wird Vorgabe; ein Wert außerhalb der Liste ändert nichts
+        assertEquals(JsonPrimitive("LaundryCare.Washer.EnumType.SpinSpeed.Auto"), merged.option("LaundryCare.Washer.Option.SpinSpeed")!!.default)
+        assertNull(merged.option("LaundryCare.Washer.Option.Temperature")!!.default)
+    }
+
     // --- SSE ------------------------------------------------------------------------------------
 
     @Test

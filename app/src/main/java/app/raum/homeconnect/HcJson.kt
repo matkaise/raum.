@@ -77,6 +77,7 @@ object HcJson {
                 allowed = c?.get("allowedvalues").arr().orEmpty().mapNotNull { it.str() },
                 display = c?.get("displayvalues").arr().orEmpty().map { it.str().orEmpty() },
                 default = c?.get("default") as? JsonPrimitive,
+                writable = c?.get("access").str()?.lowercase() != "read",
             )
         }
         return HcProgram(key, d["name"].str()?.takeIf { it.isNotBlank() } ?: prettify(enumTail(key) ?: key), options, detailed = true)

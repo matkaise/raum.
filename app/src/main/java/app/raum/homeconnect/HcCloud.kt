@@ -27,6 +27,8 @@ interface HcBackend {
     suspend fun settings(haId: String): List<HcItem>
     /** null: kein Programm aktiv. */
     suspend fun activeProgram(haId: String): Pair<String, List<HcItem>>?
+    /** Am Gerät ausgewähltes Programm mit den aktuellen Optionswerten; null, wenn keins ausgewählt ist. */
+    suspend fun selectedProgram(haId: String): Pair<String, List<HcItem>>? = null
     suspend fun availablePrograms(haId: String): List<HcProgram>
     /** Alle Programme des Geräts, unabhängig vom aktuellen Zustand. */
     suspend fun allPrograms(haId: String): List<HcProgram>
@@ -366,6 +368,7 @@ class HcCloudBackend(
     override suspend fun status(haId: String) = read("/$haId/status")?.let { HcJson.items(it, "status") }.orEmpty()
     override suspend fun settings(haId: String) = read("/$haId/settings")?.let { HcJson.items(it, "settings") }.orEmpty()
     override suspend fun activeProgram(haId: String) = read("/$haId/programs/active")?.let(HcJson::program)
+    override suspend fun selectedProgram(haId: String) = read("/$haId/programs/selected")?.let(HcJson::program)
     override suspend fun availablePrograms(haId: String) = read("/$haId/programs/available")?.let(HcJson::availablePrograms).orEmpty()
     override suspend fun allPrograms(haId: String) = read("/$haId/programs")?.let(HcJson::availablePrograms).orEmpty()
     override suspend fun programDetail(haId: String, key: String) = read("/$haId/programs/available/$key")?.let(HcJson::programDetail)

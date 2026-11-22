@@ -485,7 +485,13 @@ class HomeConnectService(
         if (!loadingPrograms.add(tag)) return
         try {
             b.select(haId, key)
-            b.programDetail(haId, key)?.takeIf { it.options.isNotEmpty() }?.let { storeDetail(haId, it.copy(refined = true)) }
+            val detail = b.programDetail(haId, key)?.takeIf { it.options.isNotEmpty() }
+            if (detail != null) {
+                // Die Werte, die das Gerät für dieses Programm gerade eingestellt hat, sind die richtige Vorgabe
+                val current = runCatching { b.selectedProgram(haId) }.getOrNull()?.takeIf { it.first == key }?.second
+                    .orEmpty().associate { it.key to it.value }
+                storeDetail(haId, detail.withCurrent(current).copy(refined = true))
+            }
         } catch (_: HcException) {
             // Gerät gerade nicht bereit o. Ä. – beim Start wird ohnehin noch einmal ausgewählt
         } finally {

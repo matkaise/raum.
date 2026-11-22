@@ -175,6 +175,8 @@ data class HcOptionDef(
     val allowed: List<String> = emptyList(),
     val display: List<String> = emptyList(),
     val default: JsonPrimitive? = null,
+    /** constraints.access „read“: das Gerät zeigt den Wert nur an (z. B. Drehzahl bei Auto-Programmen). */
+    val writable: Boolean = true,
 ) {
     val isBoolean: Boolean get() = type == "Boolean"
     val isEnum: Boolean get() = allowed.isNotEmpty()
@@ -218,6 +220,15 @@ data class HcProgram(
     val refined: Boolean = false,
 ) {
     fun option(key: String): HcOptionDef? = options.firstOrNull { it.key == key }
+
+    /**
+     * Aktuelle Werte des am Gerät ausgewählten Programms als Vorgabe übernehmen. Waschmaschinen melden vor der
+     * Auswahl für jedes Programm dieselbe pauschale Liste mit „Drehzahl: Aus“ als Vorgabe – erst die Werte des
+     * ausgewählten Programms sind die echten (Auto 30°: Drehzahl automatisch, nicht schreibbar).
+     */
+    fun withCurrent(current: Map<String, JsonPrimitive?>): HcProgram = copy(options = options.map { o ->
+        current[o.key]?.let(o::fit)?.let { o.copy(default = it) } ?: o
+    })
 }
 
 /** „Eco50“ → „Eco 50“, „TopBottomHeating“ → „Top Bottom Heating“ – Ersatz, falls die API keinen Namen liefert. */
