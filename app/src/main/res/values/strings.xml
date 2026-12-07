@@ -823,7 +823,6 @@
     <string name="light_change">Change</string>
     <string name="light_quick_white">QUICK SELECT</string>
     <string name="light_quick_color">QUICK SELECT</string>
-    <string name="light_saturation">Saturation</string>
     <string name="check_sensors">Sensors</string>
     <string name="check_sensors_ok">Light and proximity sensors present</string>
     <string name="check_sensors_missing">Light or proximity sensor missing.</string>
@@ -1625,8 +1624,6 @@
     <string name="light_hue_prev">Shift hue back</string>
     <string name="light_hue_next">Shift hue forward</string>
     <string name="light_tab_white">White tone</string>
-    <string name="light_pastel">Pastel</string>
-    <string name="light_vivid">Vivid</string>
     <string name="light_not_dimmable">Not dimmable</string>
     <string name="detail_hint_brightness">Drag the ring to dim · white tone and colour stay as they are</string>
     <string name="detail_hint_white">Dragging the ring changes only the white tone · −/+ in 100 K steps</string>

@@ -583,18 +583,17 @@ private fun ToneSheet(device: Device?, target: DeviceTarget.Light, onChange: (De
                                     stringResource(R.string.light_cooler), { onChange(target.copy(colorTemperatureKelvin = (k + 100).coerceAtMost(range.last), color = null)) },
                                 )
                             } else {
-                                val hs = target.color?.hueSat() ?: HueSat(30f, 0.7f)
-                                val sat = hs.saturation.coerceAtLeast(0.35f)
+                                val hs = target.color?.hueSat() ?: HueSat(30f)
                                 Dial(
                                     fraction = hs.hue / 360f, accent = Amber, enabled = true, label = "", value = { "" }, sub = { "" },
-                                    track = { c -> arcGradient(c) { t -> HueSat(t * 360f, 0.85f).color() } },
-                                    knobColor = { HueSat(it * 360f, sat).color() },
-                                    centerContent = { f -> ToneDisk(Color(0xFFF4ECFF)) { LampArt(true, 1f, HueSat(f * 360f, sat).color(), true, Modifier.fillMaxSize().padding(top = 10.dp)) } },
+                                    track = { c -> arcGradient(c) { t -> HueSat(t * 360f).color() } },
+                                    knobColor = { HueSat(it * 360f).color() },
+                                    centerContent = { f -> ToneDisk(Color(0xFFF4ECFF)) { LampArt(true, 1f, HueSat(f * 360f).color(), true, Modifier.fillMaxSize().padding(top = 10.dp)) } },
                                     modifier = Modifier.fillMaxSize(), ringWidth = 18.dp, onPreview = { preview = it },
-                                ) { onChange(target.copy(color = HueSat(it * 360f, sat).toRgb(), colorTemperatureKelvin = null)) }
+                                ) { onChange(target.copy(color = HueSat(it * 360f).toRgb(), colorTemperatureKelvin = null)) }
                                 GapPair(
-                                    stringResource(R.string.light_hue_prev), { onChange(target.copy(color = HueSat((hs.hue - 5f + 360f) % 360f, sat).toRgb(), colorTemperatureKelvin = null)) },
-                                    stringResource(R.string.light_hue_next), { onChange(target.copy(color = HueSat((hs.hue + 5f) % 360f, sat).toRgb(), colorTemperatureKelvin = null)) },
+                                    stringResource(R.string.light_hue_prev), { onChange(target.copy(color = HueSat((hs.hue - 5f + 360f) % 360f).toRgb(), colorTemperatureKelvin = null)) },
+                                    stringResource(R.string.light_hue_next), { onChange(target.copy(color = HueSat((hs.hue + 5f) % 360f).toRgb(), colorTemperatureKelvin = null)) },
                                 )
                             }
                         }

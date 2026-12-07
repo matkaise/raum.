@@ -100,8 +100,8 @@ fun kelvinColor(kelvin: Int): Color {
     return Color(c(r), c(g), c(b))
 }
 
-/** Farbton (0…360) und Sättigung (0…1) einer Farbe; Helligkeit regelt die Leuchte separat. */
-data class HueSat(val hue: Float, val saturation: Float) {
+/** Farbton (0…360) und Sättigung (0…1) einer Farbe; Helligkeit regelt die Leuchte separat. Gewählt wird immer voll gesättigt. */
+data class HueSat(val hue: Float, val saturation: Float = 1f) {
     fun toRgb(): RgbColor {
         val hsv = floatArrayOf(hue.coerceIn(0f, 359.9f), saturation.coerceIn(0f, 1f), 1f)
         val argb = android.graphics.Color.HSVToColor(hsv)
@@ -109,11 +109,8 @@ data class HueSat(val hue: Float, val saturation: Float) {
     }
     fun color(): Color = Color(android.graphics.Color.HSVToColor(floatArrayOf(hue.coerceIn(0f, 359.9f), saturation.coerceIn(0f, 1f), 1f)))
 
-    /** Nahe genug für „ausgewählt“ – gemeldete Farben sind durch XY/HS-Umrechnung nie exakt gleich. */
-    fun near(other: HueSat): Boolean {
-        val dh = abs(hue - other.hue).let { min(it, 360f - it) }
-        return dh < 12f && abs(saturation - other.saturation) < 0.15f
-    }
+    /** Nahe genug für „ausgewählt“ – nur der Farbton zählt, Sättigung ist nicht wählbar. */
+    fun near(other: HueSat): Boolean = abs(hue - other.hue).let { min(it, 360f - it) } < 12f
 }
 
 fun RgbColor.hueSat(): HueSat {
@@ -122,11 +119,8 @@ fun RgbColor.hueSat(): HueSat {
     return HueSat(hsv[0], hsv[1])
 }
 
-/** Schnellwahl im Farbmodus: kräftige und zarte Töne. */
-val ColorQuickPicks = listOf(
-    HueSat(28f, 0.65f), HueSat(8f, 0.85f), HueSat(340f, 0.6f), HueSat(280f, 0.7f),
-    HueSat(225f, 0.75f), HueSat(175f, 0.7f), HueSat(110f, 0.6f), HueSat(50f, 0.5f),
-)
+/** Schnellwahl im Farbmodus, voll gesättigt. */
+val ColorQuickPicks = listOf(28f, 8f, 340f, 280f, 225f, 175f, 110f, 50f).map { HueSat(it) }
 
 /** Weißtöne relativ zum Bereich der Leuchte (0 = wärmster, 1 = kältester Wert). */
 val WhitePresets = listOf(R.string.ct_candle to 0f, R.string.ct_warm to 0.2f, R.string.ct_neutral to 0.5f, R.string.ct_day to 0.9f)

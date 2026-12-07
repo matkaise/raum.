@@ -822,7 +822,6 @@
     <string name="light_change">Ändern</string>
     <string name="light_quick_white">SCHNELLWAHL</string>
     <string name="light_quick_color">SCHNELLWAHL</string>
-    <string name="light_saturation">Sättigung</string>
     <string name="check_sensors">Sensoren</string>
     <string name="check_sensors_ok">Licht- und Näherungssensor vorhanden</string>
     <string name="check_sensors_missing">Licht- oder Näherungssensor fehlt.</string>
@@ -1624,8 +1623,6 @@
     <string name="light_hue_prev">Farbton zurück</string>
     <string name="light_hue_next">Farbton weiter</string>
     <string name="light_tab_white">Weißton</string>
-    <string name="light_pastel">Pastell</string>
-    <string name="light_vivid">Kräftig</string>
     <string name="light_not_dimmable">Nicht dimmbar</string>
     <string name="detail_hint_brightness">Am Ring ziehen dimmt · Weißton und Farbe bleiben, wie sie sind</string>
     <string name="detail_hint_white">Am Ring ziehen ändert nur den Weißton · −/+ in 100-K-Schritten</string>

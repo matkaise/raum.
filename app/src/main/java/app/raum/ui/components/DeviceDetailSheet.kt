@@ -113,12 +113,8 @@ import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-/** Farbauswahl für Leuchten (Detailansicht und Szeneneditor). */
-val ColorPresets = listOf(
-    RgbColor(255, 170, 90), RgbColor(255, 120, 60), RgbColor(255, 80, 80), RgbColor(255, 90, 170),
-    RgbColor(170, 90, 255), RgbColor(120, 80, 255), RgbColor(70, 140, 255), RgbColor(60, 200, 170),
-    RgbColor(120, 220, 90), RgbColor(255, 230, 120),
-)
+/** Farbauswahl für Leuchten (Detailansicht und Szeneneditor), voll gesättigt. */
+val ColorPresets: List<RgbColor> by lazy { ColorQuickPicks.map { it.toRgb() } }
 
 data class DeviceDetailActions(
     val onCommand: (Device, DeviceCommand) -> Unit,
@@ -458,7 +454,7 @@ private fun LightBody(device: Device, light: LightCapability, send: (DeviceComma
     val modes = lightDialModes(light)
     val mode = lightMode.takeIf { it in modes } ?: modes.first()
     val range = light.colorTemperatureRange
-    val hs = light.rgbColor?.hueSat() ?: HueSat(30f, 0.7f)
+    val hs = light.rgbColor?.hueSat() ?: HueSat(30f)
     val inColor = light.colorMode == LightColorMode.COLOR && light.rgbColor != null
     // Die Leuchte im Ring zeigt die Lichtfarbe, die gerade wirkt
     val currentLightColor = when {
@@ -503,17 +499,16 @@ private fun LightBody(device: Device, light: LightCapability, send: (DeviceComma
                     BigValue("$k K", stringResource(R.string.light_tab_white) + " · " + whiteName(r, k))
                 }
                 LightDialMode.COLOR -> {
-                    val sat = hs.saturation.coerceAtLeast(0.35f)
                     RingStage(
                         fraction = hs.hue / 360f, accent = Amber, enabled = online, disk = if (g.dark) Color(0xFF221A2E) else Color(0xFFF4ECFF),
-                        track = { c -> arcGradient(c) { t -> HueSat(t * 360f, 0.85f).color() } },
-                        knobColor = { HueSat(it * 360f, sat).color() },
+                        track = { c -> arcGradient(c) { t -> HueSat(t * 360f).color() } },
+                        knobColor = { HueSat(it * 360f).color() },
                         // Feine Schritte: 5° Farbton je Tipp
-                        dec = stringResource(R.string.light_hue_prev) to { send(DeviceCommand.SetColor(HueSat((hs.hue - 5f + 360f) % 360f, sat).toRgb())) },
-                        inc = stringResource(R.string.light_hue_next) to { send(DeviceCommand.SetColor(HueSat((hs.hue + 5f) % 360f, sat).toRgb())) },
+                        dec = stringResource(R.string.light_hue_prev) to { send(DeviceCommand.SetColor(HueSat((hs.hue - 5f + 360f) % 360f).toRgb())) },
+                        inc = stringResource(R.string.light_hue_next) to { send(DeviceCommand.SetColor(HueSat((hs.hue + 5f) % 360f).toRgb())) },
                         onPreview = { preview = it },
-                        center = { f -> LampArt(light.isOn, 1f, HueSat(f * 360f, sat).color(), online, Modifier.fillMaxSize().padding(top = 10.dp)) },
-                    ) { send(DeviceCommand.SetColor(HueSat(it * 360f, sat).toRgb())) }
+                        center = { f -> LampArt(light.isOn, 1f, HueSat(f * 360f).color(), online, Modifier.fillMaxSize().padding(top = 10.dp)) },
+                    ) { send(DeviceCommand.SetColor(HueSat(it * 360f).toRgb())) }
                     val hue = preview?.let { it * 360f } ?: hs.hue
                     BigValue(hueName(hue), stringResource(R.string.color))
                 }
@@ -567,8 +562,6 @@ private fun LightBody(device: Device, light: LightCapability, send: (DeviceComma
                             )
                         }
                     }
-                    DetailLabel(stringResource(R.string.light_saturation), Modifier.padding(top = 24.dp))
-                    SaturationBar(hs, online) { send(DeviceCommand.SetColor(HueSat(hs.hue, it).toRgb())) }
                 }
             }
             Spacer(Modifier.weight(1f))
@@ -591,44 +584,6 @@ private fun LightBody(device: Device, light: LightCapability, send: (DeviceComma
 }
 
 private fun lerpWhite(c: Color, t: Float) = androidx.compose.ui.graphics.lerp(c, Color.White, t)
-
-/** Sättigung als Fläche von Pastell bis Kräftig; Ziehen zeigt sofort, gesendet wird beim Loslassen. */
-@Composable
-private fun SaturationBar(hs: HueSat, enabled: Boolean, onCommit: (Float) -> Unit) {
-    val g = LocalGlass.current
-    var dragging by remember { mutableStateOf(false) }
-    var local by remember { mutableFloatStateOf(hs.saturation) }
-    LaunchedEffect(hs.saturation) { if (!dragging) local = hs.saturation }
-    fun at(x: Float, w: Int) = (x / w).coerceIn(0.1f, 1f)
-    BoxWithConstraints(
-        Modifier.fillMaxWidth().height(60.dp).alpha(if (enabled) 1f else 0.5f).clip(RoundedCornerShape(30.dp))
-            .background(Brush.horizontalGradient(listOf(HueSat(hs.hue, 0.08f).color(), HueSat(hs.hue, 1f).color())))
-            .pointerInput(enabled) {
-                if (!enabled) return@pointerInput
-                detectTapGestures { o -> local = at(o.x, size.width); onCommit(local) }
-            }
-            .pointerInput(enabled) {
-                if (!enabled) return@pointerInput
-                detectHorizontalDragGestures(
-                    onDragStart = { o -> dragging = true; local = at(o.x, size.width) },
-                    onDragEnd = { dragging = false; onCommit(local) },
-                    onDragCancel = { dragging = false; local = hs.saturation },
-                ) { change, _ -> change.consume(); local = at(change.position.x, size.width) }
-            },
-    ) {
-        // Beschriftung weicht dem Knopf aus, statt unter ihm zu verschwinden
-        Text(stringResource(R.string.light_pastel), color = Color(0xFF3D2A5C), fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.align(Alignment.CenterStart).padding(start = 20.dp).alpha(if (local < 0.22f) 0f else 1f))
-        Text(stringResource(R.string.light_vivid), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.align(Alignment.CenterEnd).padding(end = 20.dp).alpha(if (local > 0.78f) 0f else 1f))
-        val knob = 52.dp
-        Box(
-            Modifier.offset(x = ((maxWidth - knob - 8.dp) * local) + 4.dp).align(Alignment.CenterStart).size(knob)
-                .shadow(4.dp, CircleShape).clip(CircleShape).background(Color.White),
-            contentAlignment = Alignment.Center,
-        ) { Text("${(local * 100).roundToInt()}", color = Color(0xFF10131F), fontSize = 14.sp, fontWeight = FontWeight.Bold) }
-    }
-}
 
 /** Nicht dimmbares Licht und Steckdosen: großes Bild, zwei Karten An/Aus, Messwerte. */
 @Composable

@@ -264,8 +264,7 @@ private fun LightTarget(device: Device, t: DeviceTarget.Light, onChange: (Device
     )
     var mode by remember { mutableStateOf(if (t.color != null && LightDialMode.COLOR in modes) LightDialMode.COLOR else modes.firstOrNull()) }
     var preview by remember(mode) { mutableStateOf<Float?>(null) }
-    val hs = t.color?.hueSat() ?: HueSat(30f, 0.7f)
-    val sat = hs.saturation.coerceAtLeast(0.35f)
+    val hs = t.color?.hueSat() ?: HueSat(30f)
     // Einschalten übernimmt die Helligkeit der Leuchte, falls die Aktion noch keine hat
     fun on(v: Boolean) = onChange(if (!v) t.copy(on = false) else t.copy(on = true, brightnessPercent = t.brightnessPercent ?: cap?.brightnessPercent))
     fun white(k: Int) = onChange(t.copy(on = true, colorTemperatureKelvin = k, color = null))
@@ -291,12 +290,12 @@ private fun LightTarget(device: Device, t: DeviceTarget.Light, onChange: (Device
                 LightDialMode.COLOR -> {
                     TargetRing(
                         hs.hue / 360f, Amber, Color(0xFFF4ECFF),
-                        track = { c -> arcGradient(c) { HueSat(it * 360f, 0.85f).color() } }, knobColor = { HueSat(it * 360f, sat).color() },
-                        dec = stringResource(R.string.light_hue_prev) to { color(HueSat((hs.hue - 5f + 360f) % 360f, sat)) },
-                        inc = stringResource(R.string.light_hue_next) to { color(HueSat((hs.hue + 5f) % 360f, sat)) },
+                        track = { c -> arcGradient(c) { HueSat(it * 360f).color() } }, knobColor = { HueSat(it * 360f).color() },
+                        dec = stringResource(R.string.light_hue_prev) to { color(HueSat((hs.hue - 5f + 360f) % 360f)) },
+                        inc = stringResource(R.string.light_hue_next) to { color(HueSat((hs.hue + 5f) % 360f)) },
                         onPreview = { preview = it },
-                        center = { f -> LampArt(true, 1f, HueSat(f * 360f, sat).color(), true, Modifier.fillMaxSize().padding(top = 8.dp)) },
-                    ) { color(HueSat(it * 360f, sat)) }
+                        center = { f -> LampArt(true, 1f, HueSat(f * 360f).color(), true, Modifier.fillMaxSize().padding(top = 8.dp)) },
+                    ) { color(HueSat(it * 360f)) }
                     BigValue(stringResource(R.string.color), stringResource(R.string.scene_light_tone))
                 }
                 else -> {
