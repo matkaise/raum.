@@ -11,6 +11,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.advanceTimeBy
@@ -296,6 +298,36 @@ class HomeConnectTest {
         runCurrent()
         job.join()
         assertEquals(HcKeys.POWER_STATE, b.settingsWritten.single().first)
+        assertEquals(listOf("P.Eco50"), b.started)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `coffee maker that is off rinses first and still brews the drink`() = runTest {
+        val b = FakeBackend(HcAppliance("K", "Kaffeevollautomat", "Siemens", HcType.COFFEE, true),
+            listOf(op("Inactive"), HcItem(HcKeys.POWER_STATE, JsonPrimitive("BSH.Common.EnumType.PowerState.Standby")), HcItem(HcKeys.REMOTE_START, JsonPrimitive(true))))
+        val test = this
+        // Wie gemessen (EQ.9): sofort „Run“ ohne Programm, lokale Bedienung flackert, nach ~45 s „Ready“
+        b.onSetting = {
+            test.launch {
+                b.events.send(HcEvent("STATUS", "K", listOf(op("Run"), HcItem(HcKeys.LOCAL_CONTROL, JsonPrimitive(true)))))
+                delay(5_000)
+                b.events.send(HcEvent("STATUS", "K", listOf(HcItem(HcKeys.LOCAL_CONTROL, JsonPrimitive(false)))))
+                delay(40_000)
+                b.events.send(HcEvent("STATUS", "K", listOf(op("Ready"))))
+            }
+        }
+        val s = service(b)
+        s.start(backgroundScope)
+        runCurrent()
+        s.ensurePrograms("K")
+        val result = async { s.start("K", "P.Eco50", emptyMap()) }
+        advanceTimeBy(10_000)
+        val rinsing = s.state.value.appliance("K")!!
+        assertEquals(OperationState.RUN, rinsing.operation)
+        assertTrue("Spülen ohne Programm ist kein Getränk", isCareProgram(rinsing.type, rinsing.activeProgram))
+        assertTrue("noch nicht gestartet", b.started.isEmpty())
+        assertTrue(result.await().isSuccess)
         assertEquals(listOf("P.Eco50"), b.started)
     }
 

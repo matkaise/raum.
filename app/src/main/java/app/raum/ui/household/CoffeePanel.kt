@@ -241,7 +241,8 @@ fun ColumnScope.CoffeePanel(a: HcAppliance, programs: List<HcProgram>, vm: House
             when {
                 warning != null -> ActionButton(stringResource(R.string.hc_fix_warning, stringResource(HomeConnectService.warningLabel(warning))), Icons.Outlined.ErrorOutline,
                     g.chip, g.soft, button, height = 72.dp, enabled = false) {}
-                care -> ActionButton(stringResource(R.string.hc_care_running), Icons.Outlined.HourglassTop,
+                // Getränk bestellt, Maschine spült nach dem Einschalten noch – danach startet es von selbst
+                care -> ActionButton(if (busy) stringResource(R.string.hc_care_then_brew, program.name) else stringResource(R.string.hc_care_running), Icons.Outlined.HourglassTop,
                     g.chip, g.soft, button, height = 72.dp, enabled = false) {}
                 brewing -> ActionButton(stringResource(R.string.hc_brewing_cancel, (progress * 100).roundToInt()), Icons.Outlined.StopCircle,
                     HcColors.Coffee, Color(0xFF1F1206), button, height = 72.dp, enabled = !busy, progress = progress) { vm.stop(a.haId) }

@@ -63,10 +63,11 @@ object HcKeys {
 
 /**
  * Pflegeprogramm statt Getränk (Kaffeevollautomat spült beim Ein-/Ausschalten, entkalkt, reinigt):
- * „…Program.ApplianceOffRinsing“, „…Program.Cleaning…“ – alles außer Beverage/CoffeeWorld.
+ * „…Program.ApplianceOffRinsing“, „…Program.Cleaning…“ – alles außer Beverage/CoffeeWorld. Das Spülen nach dem
+ * Einschalten meldet der EQ.9 als „Run“ ganz ohne aktives Programm – auch das ist kein Getränk.
  */
 fun isCareProgram(type: HcType, key: String?): Boolean =
-    type == HcType.COFFEE && key != null && ".Beverage." !in key && ".CoffeeWorld." !in key
+    type == HcType.COFFEE && (key == null || (".Beverage." !in key && ".CoffeeWorld." !in key))
 
 /** „BSH.Common.EnumType.OperationState.Run“ → „Run“. */
 fun enumTail(value: String?): String? = value?.substringAfterLast('.')

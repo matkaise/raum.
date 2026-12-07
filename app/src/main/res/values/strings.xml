@@ -1440,6 +1440,7 @@
     <string name="hc_status_care">Rinsing</string>
     <string name="hc_status_finish_at_long">done at %1$s</string>
     <string name="hc_care_running">Machine is rinsing – please wait</string>
+    <string name="hc_care_then_brew">Rinsing – then %1$s</string>
     <string name="hc_offline_explain">Not connected to Home Connect – switch the appliance on or check its Wi-Fi.</string>
     <string name="hc_program_unavailable_short">Currently not selectable on the appliance</string>
     <string name="hc_oven_mode_oven">Oven</string>

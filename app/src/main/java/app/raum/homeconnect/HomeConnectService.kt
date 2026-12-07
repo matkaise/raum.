@@ -10,6 +10,7 @@ import app.raum.platform.network.pause
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -410,8 +411,15 @@ class HomeConnectService(
      * Programm starten. Vorher lokal geprüft (Fernstart erlaubt, nicht am Gerät bedient, bereit) – eine Anfrage, die
      * das Gerät ohnehin ablehnt, kostet sonst Kontingent und zählt zu den Fehlern, nach denen BSH sperrt.
      * Ein ausgeschaltetes Gerät wird zuerst eingeschaltet (wie im Indigo-Plugin „Power on first“).
+     * Läuft im Dienst weiter, auch wenn die Seite verlassen wird oder das Panel einschläft: Einschalten und Spülen
+     * dauern beim Kaffeevollautomaten fast eine Minute.
      */
-    suspend fun start(haId: String, programKey: String, options: Map<String, JsonPrimitive>) = command(haId) { b, first ->
+    suspend fun start(haId: String, programKey: String, options: Map<String, JsonPrimitive>): Result<Unit> {
+        val s = scope ?: return startCommand(haId, programKey, options)
+        return s.async { startCommand(haId, programKey, options) }.await()
+    }
+
+    private suspend fun startCommand(haId: String, programKey: String, options: Map<String, JsonPrimitive>) = command(haId) { b, first ->
         var a = first
         if (a.operation.active) throw HcException(HcFailure.NOT_READY)
         if (a.type == HcType.OVEN && a.doorOpen == true) throw HcException(HcFailure.DOOR_OPEN)
@@ -557,9 +565,15 @@ class HomeConnectService(
         val allowed = a.powerValues
         if (allowed != null && allowed.none { enumTail(it) == "On" }) throw HcException(HcFailure.POWER_READ_ONLY)
         b.setSetting(a.haId, HcKeys.POWER_STATE, JsonPrimitive("BSH.Common.EnumType.PowerState.On"))
-        return withTimeoutOrNull(READY_TIMEOUT_MS) {
-            state.first { it.appliance(a.haId)?.operation == OperationState.READY }.appliance(a.haId)
+        updateAppliance(a.haId) { it.copy(values = it.values + (HcKeys.POWER_STATE to JsonPrimitive("BSH.Common.EnumType.PowerState.On"))) }
+        // Kaffeevollautomaten spülen nach dem Einschalten: EQ.9 meldet 41–51 s „Run“ ohne Programm (gemessen 6./7.12.2026),
+        // dabei flackert LocalControlActive. Erst danach „Ready“.
+        withTimeoutOrNull(READY_TIMEOUT_MS) {
+            state.first { it.appliance(a.haId)?.operation == OperationState.READY }
         } ?: throw HcException(HcFailure.POWER_ON_TIMEOUT)
+        // Direkt nach „Ready“ wählt das Gerät noch sein letztes Getränk aus – kurz abwarten, dann frisch lesen
+        delay(POWER_ON_SETTLE_MS)
+        return _state.value.appliance(a.haId)?.takeIf { it.connected } ?: throw HcException(HcFailure.OFFLINE)
     }
 
     private suspend fun command(haId: String, block: suspend (HcBackend, HcAppliance) -> Unit): Result<Unit> = try {
@@ -677,7 +691,9 @@ class HomeConnectService(
 
     companion object {
         private const val CATALOG_TTL_MS = 24 * 3600 * 1000L
-        private const val READY_TIMEOUT_MS = 25_000L
+        /** Einschalten bis „Bereit“; Kaffeevollautomaten spülen vorher knapp eine Minute. */
+        private const val READY_TIMEOUT_MS = 120_000L
+        private const val POWER_ON_SETTLE_MS = 3_000L
         private const val VERIFY_DELAY_MS = 3_000L
         private const val START_RETRY_MS = 1_500L
         /** Geräteliste nachladen, wenn sie beim Verbinden scheiterte (jede kostet eine Anfrage). */

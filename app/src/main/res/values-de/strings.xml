@@ -1439,6 +1439,7 @@
     <string name="hc_status_care">Spült</string>
     <string name="hc_status_finish_at_long">fertig um %1$s</string>
     <string name="hc_care_running">Maschine spült – bitte warten</string>
+    <string name="hc_care_then_brew">Spült – danach %1$s</string>
     <string name="hc_offline_explain">Nicht mit Home Connect verbunden – Gerät einschalten oder WLAN prüfen.</string>
     <string name="hc_program_unavailable_short">Am Gerät gerade nicht wählbar</string>
     <string name="hc_oven_mode_oven">Backofen</string>
