@@ -21,9 +21,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -73,10 +76,21 @@ fun OverviewScreen(
     onSleep: () -> Unit = {},
     /** Tagesband „Heute“ aus dem Kalender direkt unter dem Kopf – leer ohne verbundenen Kalender. */
     dayBand: @Composable () -> Unit = {},
+    /** Jeder neue Wert setzt die Seite zurück: ganz nach oben, Vorhersage zu (nach dem Ruhezustand). */
+    resetKey: Int = 0,
 ) {
     var forecastDay by remember { mutableStateOf<Int?>(null) }
     val finished = rememberFinishedScene(state.runningSceneId)
     val scroll = rememberScrollState()
+    // Gespeichert, damit die Rückkehr aus einem anderen Bereich nicht erneut nach oben springt
+    var handledReset by rememberSaveable { mutableIntStateOf(resetKey) }
+    LaunchedEffect(resetKey) {
+        if (resetKey != handledReset) {
+            handledReset = resetKey
+            forecastDay = null
+            scroll.scrollTo(0)
+        }
+    }
 
     Column(
         Modifier.fillMaxSize().verticalScroll(scroll)

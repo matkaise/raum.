@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.outlined.CalendarMonth
 import app.raum.sonos.SonosService
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import app.raum.ui.music.MusicScreen
 import app.raum.homeconnect.HomeConnectService
@@ -50,6 +51,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -156,6 +158,17 @@ fun RaumApp(
     val snackbar = remember { SnackbarHostState() }
     var lastMessage by remember { mutableStateOf<UiMessage?>(null) }
     var detailDeviceId by rememberSaveable { mutableStateOf<String?>(null) }
+    var overviewResets by rememberSaveable { mutableIntStateOf(0) }
+
+    // Geht das Panel in den Ruhezustand, beginnt es danach wieder am Start: Übersicht, ganz oben, nichts offen.
+    // Schon beim Einschlafen, damit beim Aufwecken kein Sprung zu sehen ist.
+    LaunchedEffect(display) {
+        display.mode.map { it != app.raum.platform.display.DisplayMode.ACTIVE }.distinctUntilChanged().filter { it }.collect {
+            detailDeviceId = null
+            navController.resetToOverview()
+            overviewResets++
+        }
+    }
 
     val openCommissioning by requests.openCommissioning.collectAsStateWithLifecycle()
     LaunchedEffect(openCommissioning) {
@@ -244,6 +257,7 @@ fun RaumApp(
                             onOpenRoom = { navController.openRoomFromOverview(it) },
                             onOpenProposals = { navController.navigate(PROPOSALS) },
                             onSleep = display::sleepNow,
+                            resetKey = overviewResets,
                             dayBand = { app.raum.ui.calendar.TodayBand(sky, onOpen = { navController.navigateTopLevel(TopLevel.CALENDAR) }) },
                             activeRow = {
                                 app.raum.ui.overview.ActiveRow(
@@ -469,6 +483,15 @@ private fun NavHostController.openRoomFromOverview(roomId: UUID) {
         popUpTo(graph.findStartDestination().id) { saveState = true }
         launchSingleTop = true
     }
+}
+
+/** Zurück zum Start: nur die Übersicht auf dem Stapel, gespeicherte Stapel der anderen Bereiche verworfen. */
+private fun NavHostController.resetToOverview() {
+    navigate(TopLevel.OVERVIEW.route) {
+        popUpTo(graph.findStartDestination().id)
+        launchSingleTop = true
+    }
+    TopLevel.entries.filter { it != TopLevel.OVERVIEW }.forEach { clearBackStack(it.route) }
 }
 
 /** Wechsel zwischen den Hauptbereichen: je Bereich eigener, gespeicherter Stapel. */
