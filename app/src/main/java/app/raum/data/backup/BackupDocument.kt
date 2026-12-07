@@ -82,4 +82,6 @@ data class SettingsDto(
     val locationName: String? = null,
     val weatherEnabled: Boolean? = null,
     val outdoorSensorId: String? = null,
+    /** Verweildauer fürs Wecken per Näherung; ältere Sicherungen haben das Feld nicht. */
+    val proximityDwellMs: Int? = null,
 )

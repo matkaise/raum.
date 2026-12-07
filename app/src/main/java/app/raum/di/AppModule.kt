@@ -139,12 +139,15 @@ val appModule = module {
     single {
         val sensors = get<AmbientSensors>()
         val screen = get<ScreenPower>()
+        val store = get<SettingsStore>()
         DisplayController(
-            settings = get<SettingsStore>().display,
+            settings = store.display,
             lux = sensors.lux,
             proximityNear = sensors.near,
             scope = get(),
             canTurnOff = { screen.canTurnOff },
+            restingNear = store.proximityResting,
+            onRestingLearned = { store.proximityResting = it },
         )
     }
     single { DisplayActuator(get(), get(), get(), get()) }

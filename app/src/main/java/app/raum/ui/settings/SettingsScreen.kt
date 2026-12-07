@@ -387,6 +387,16 @@ private fun sleepLabel(seconds: Int?): String = when {
     else -> stringResource(R.string.duration_minutes, seconds / 60)
 }
 
+/** Verweildauer vor dem Wecken per Näherung (Hysterese gegen Vorbeigehen). */
+private val PROXIMITY_DWELL_OPTIONS = listOf(0, 500, 1000, 2000, 3000)
+
+@Composable
+private fun dwellLabel(ms: Int): String = when {
+    ms <= 0 -> stringResource(R.string.proximity_dwell_instant)
+    ms % 1000 == 0 -> stringResource(R.string.duration_seconds, ms / 1000)
+    else -> stringResource(R.string.proximity_dwell_fraction, "%.1f".format(ms / 1000f))
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DisplaySection(vm: SettingsViewModel, appliance: ApplianceViewModel) {
@@ -441,6 +451,16 @@ private fun DisplaySection(vm: SettingsViewModel, appliance: ApplianceViewModel)
         }
         SwitchCard(stringResource(R.string.auto_brightness), s.autoBrightness, Modifier.weight(1f), enabled = appliance.hasLightSensor) { v ->
             appliance.updateDisplay { it.copy(autoBrightness = v) }
+        }
+    }
+
+    if (s.proximityWake && appliance.hasProximitySensor) {
+        Group(stringResource(R.string.proximity_dwell_title), info = stringResource(R.string.proximity_dwell_info)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                PROXIMITY_DWELL_OPTIONS.forEach { ms ->
+                    ChoicePill(dwellLabel(ms), s.proximityDwellMs == ms) { appliance.updateDisplay { it.copy(proximityDwellMs = ms) } }
+                }
+            }
         }
     }
 

@@ -107,13 +107,18 @@ class PlatformLogicTest {
         assertEquals(values.sorted(), values)
     }
 
-    private class DisplayFixture(scope: TestScope, s: DisplaySettings, canTurnOff: Boolean = false) {
+    private class DisplayFixture(
+        scope: TestScope, s: DisplaySettings, canTurnOff: Boolean = false,
+        initialNear: Boolean? = null, restingNear: Boolean? = null,
+    ) {
         val settings = MutableStateFlow(s)
         val lux = MutableStateFlow<Float?>(null)
-        val near = MutableStateFlow<Boolean?>(false)
+        val near = MutableStateFlow<Boolean?>(initialNear)
+        val learned = mutableListOf<Boolean>()
         val controller = DisplayController(
             settings, lux, near, scope.backgroundScope,
             nowMs = { scope.testScheduler.currentTime }, canTurnOff = { canTurnOff },
+            restingNear = restingNear, onRestingLearned = { learned += it },
         ).also { it.start() }
     }
 
@@ -127,12 +132,114 @@ class PlatformLogicTest {
         assertEquals(DisplayMode.SCREENSAVER, f.controller.mode.value)
 
         f.near.value = true; runCurrent()
+        assertEquals(DisplayMode.SCREENSAVER, f.controller.mode.value)
+        advanceTimeBy(1_001); runCurrent()
         assertEquals(DisplayMode.ACTIVE, f.controller.mode.value)
     }
 
     @Test
-    fun `leaving the proximity sensor wakes as well`() = runTest {
-        val f = DisplayFixture(this, DisplaySettings(sleepAfterSeconds = 60))
+    fun `walking past is shorter than the dwell time and does not wake`() = runTest {
+        val f = DisplayFixture(this, DisplaySettings(sleepAfterSeconds = 60, proximityDwellMs = 1000))
+        advanceTimeBy(61_000); runCurrent()
+        assertEquals(DisplayMode.SCREENSAVER, f.controller.mode.value)
+
+        // Vorbeigehen mit Flackern: mehrmals kurz nah, nie eine Sekunde am Stück
+        repeat(3) {
+            f.near.value = true; runCurrent()
+            advanceTimeBy(600); runCurrent()
+            f.near.value = false; runCurrent()
+            advanceTimeBy(200); runCurrent()
+        }
+        advanceTimeBy(5_000); runCurrent()
+        assertEquals(DisplayMode.SCREENSAVER, f.controller.mode.value)
+
+        // Davor stehen bleiben weckt
+        f.near.value = true; runCurrent()
+        advanceTimeBy(999); runCurrent()
+        assertEquals(DisplayMode.SCREENSAVER, f.controller.mode.value)
+        advanceTimeBy(2); runCurrent()
+        assertEquals(DisplayMode.ACTIVE, f.controller.mode.value)
+    }
+
+    @Test
+    fun `sensor that rests on near learns its resting state and wakes on the opposite`() = runTest {
+        // Rockchip-Panel an der Wand: in Ruhe dauerhaft „nah“, jemand davor → kurz „frei“
+        val f = DisplayFixture(this, DisplaySettings(sleepAfterSeconds = 60, proximityDwellMs = 1000), initialNear = true)
+        advanceTimeBy(DisplayController.RESTING_MIN_OBSERVED_MS + 1_000); runCurrent()
+        assertEquals(listOf(true), f.learned)
+        assertEquals(false, f.controller.currentNear.value)
+        assertEquals(DisplayMode.SCREENSAVER, f.controller.mode.value)
+
+        // Vorbeigehen: kurz frei, zurück in Ruhe – die Rückkehr weckt nicht mehr
+        f.near.value = false; runCurrent()
+        assertEquals(true, f.controller.currentNear.value)
+        advanceTimeBy(300); runCurrent()
+        f.near.value = true; runCurrent()
+        advanceTimeBy(5_000); runCurrent()
+        assertEquals(DisplayMode.SCREENSAVER, f.controller.mode.value)
+
+        // Davor bleiben weckt
+        f.near.value = false; runCurrent()
+        advanceTimeBy(1_001); runCurrent()
+        assertEquals(DisplayMode.ACTIVE, f.controller.mode.value)
+    }
+
+    @Test
+    fun `real wall panel sequence wakes while standing in front, not when walking away`() = runTest {
+        // Mitschnitt vom Tablet (12-07 11:50–11:53): kein Anfangswert, Ruhe = nah, davor stehen = frei
+        val f = DisplayFixture(this, DisplaySettings(sleepAfterSeconds = 30, proximityDwellMs = 1000))
+        advanceTimeBy(31_000); runCurrent()
+        assertEquals(DisplayMode.SCREENSAVER, f.controller.mode.value)
+
+        fun step(near: Boolean, holdMs: Long) { f.near.value = near; runCurrent(); advanceTimeBy(holdMs); runCurrent() }
+        step(false, 3_400)   // frei – erstes Ereignis: weg von der Ruhe
+        f.controller.sleepNow(); runCurrent()
+        step(true, 450)
+        step(false, 800)
+        f.controller.sleepNow(); runCurrent()
+        step(true, 94_000)   // Ruhe
+        assertEquals(DisplayMode.SCREENSAVER, f.controller.mode.value)
+        assertEquals(listOf(true), f.learned)
+
+        f.near.value = false; runCurrent()   // davor stehen
+        advanceTimeBy(1_001); runCurrent()
+        assertEquals(DisplayMode.ACTIVE, f.controller.mode.value)
+        advanceTimeBy(14_000); runCurrent()
+        f.controller.sleepNow(); runCurrent()
+        step(true, 5_000)    // weggehen weckt nicht
+        assertEquals(DisplayMode.SCREENSAVER, f.controller.mode.value)
+        step(false, 200)     // kurzer Ausschlag
+        step(true, 5_000)
+        assertEquals(DisplayMode.SCREENSAVER, f.controller.mode.value)
+        assertEquals(listOf(true), f.learned)
+    }
+
+    @Test
+    fun `remembered resting state applies right after a restart`() = runTest {
+        val f = DisplayFixture(this, DisplaySettings(sleepAfterSeconds = 10, proximityDwellMs = 1000), initialNear = true, restingNear = true)
+        advanceTimeBy(11_000); runCurrent()
+        assertEquals(DisplayMode.SCREENSAVER, f.controller.mode.value)
+        f.near.value = false; runCurrent()
+        advanceTimeBy(200); runCurrent()
+        f.near.value = true; runCurrent()
+        advanceTimeBy(3_000); runCurrent()
+        assertEquals(DisplayMode.SCREENSAVER, f.controller.mode.value)
+        assertTrue(f.learned.isEmpty())
+    }
+
+    @Test
+    fun `turning proximity wake off during the dwell time cancels the wake`() = runTest {
+        val f = DisplayFixture(this, DisplaySettings(sleepAfterSeconds = 60, proximityDwellMs = 1000))
+        advanceTimeBy(61_000); runCurrent()
+        f.near.value = true; runCurrent()
+        f.settings.value = f.settings.value.copy(proximityWake = false)
+        advanceTimeBy(2_000); runCurrent()
+        assertEquals(DisplayMode.SCREENSAVER, f.controller.mode.value)
+    }
+
+    @Test
+    fun `without dwell time leaving the proximity sensor wakes as well`() = runTest {
+        val f = DisplayFixture(this, DisplaySettings(sleepAfterSeconds = 60, proximityDwellMs = 0))
         f.near.value = true; runCurrent()
         advanceTimeBy(61_000); runCurrent()
         assertEquals(DisplayMode.SCREENSAVER, f.controller.mode.value)

@@ -539,6 +539,10 @@
     <string name="sleep_after">Sleep after</string>
     <string name="display_off_requires_owner">“Display off” only in kiosk mode.</string>
     <string name="proximity_wake">Wake on approach</string>
+    <string name="proximity_dwell_title">Wake only after</string>
+    <string name="proximity_dwell_instant">Instantly</string>
+    <string name="proximity_dwell_fraction">%1$s s</string>
+    <string name="proximity_dwell_info">The proximity sensor must detect someone continuously for this long before the panel wakes. Walking past is shorter and no longer wakes it.</string>
     <string name="auto_brightness">Automatic brightness</string>
     <string name="min_brightness">Minimum brightness: %1$d %%</string>
     <string name="brightness_value">Brightness: %1$d %%</string>

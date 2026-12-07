@@ -173,6 +173,7 @@ class SettingsStore(context: Context) : app.raum.data.weather.WeatherPrefs, app.
             .putInt(KEY_SLEEP_AFTER, next.sleepAfterSeconds ?: -1)
             .putString(KEY_SLEEP_ACTION, next.sleepAction.name)
             .putBoolean(KEY_PROX_WAKE, next.proximityWake)
+            .putInt(KEY_PROX_DWELL, next.proximityDwellMs)
             .putBoolean(KEY_AUTO_BRIGHTNESS, next.autoBrightness)
             .putFloat(KEY_MANUAL_BRIGHTNESS, next.manualBrightness)
             .putFloat(KEY_MIN_BRIGHTNESS, next.minBrightness)
@@ -186,11 +187,19 @@ class SettingsStore(context: Context) : app.raum.data.weather.WeatherPrefs, app.
             sleepAfterSeconds = prefs.getInt(KEY_SLEEP_AFTER, d.sleepAfterSeconds ?: -1).takeIf { it > 0 },
             sleepAction = runCatching { SleepAction.valueOf(prefs.getString(KEY_SLEEP_ACTION, null)!!) }.getOrDefault(d.sleepAction),
             proximityWake = prefs.getBoolean(KEY_PROX_WAKE, d.proximityWake),
+            proximityDwellMs = prefs.getInt(KEY_PROX_DWELL, d.proximityDwellMs).coerceAtLeast(0),
             autoBrightness = prefs.getBoolean(KEY_AUTO_BRIGHTNESS, d.autoBrightness),
             manualBrightness = prefs.getFloat(KEY_MANUAL_BRIGHTNESS, d.manualBrightness),
             minBrightness = prefs.getFloat(KEY_MIN_BRIGHTNESS, d.minBrightness),
         )
     }
+
+    /** Gelernter Ruhezustand des Näherungssensors (gerätespezifisch, nicht Teil der Sicherung). */
+    var proximityResting: Boolean?
+        get() = if (prefs.contains(KEY_PROX_RESTING)) prefs.getBoolean(KEY_PROX_RESTING, false) else null
+        set(value) {
+            prefs.edit().apply { if (value == null) remove(KEY_PROX_RESTING) else putBoolean(KEY_PROX_RESTING, value) }.apply()
+        }
 
     /** Kiosk-Modus aktiv (nur wirksam als Device Owner). */
     private val _kioskEnabled = MutableStateFlow(prefs.getBoolean(KEY_KIOSK, true))
@@ -214,6 +223,7 @@ class SettingsStore(context: Context) : app.raum.data.weather.WeatherPrefs, app.
             sleepAfterSeconds = d.sleepAfterSeconds ?: -1,
             sleepAction = d.sleepAction.name,
             proximityWake = d.proximityWake,
+            proximityDwellMs = d.proximityDwellMs,
             autoBrightness = d.autoBrightness,
             manualBrightness = d.manualBrightness,
             minBrightness = d.minBrightness,
@@ -235,6 +245,7 @@ class SettingsStore(context: Context) : app.raum.data.weather.WeatherPrefs, app.
                 sleepAfterSeconds = if (s.sleepAfterSeconds == null) d.sleepAfterSeconds else s.sleepAfterSeconds.takeIf { it > 0 },
                 sleepAction = s.sleepAction?.let { runCatching { SleepAction.valueOf(it) }.getOrNull() } ?: d.sleepAction,
                 proximityWake = s.proximityWake ?: d.proximityWake,
+                proximityDwellMs = s.proximityDwellMs?.coerceAtLeast(0) ?: d.proximityDwellMs,
                 autoBrightness = s.autoBrightness ?: d.autoBrightness,
                 manualBrightness = s.manualBrightness ?: d.manualBrightness,
                 minBrightness = s.minBrightness ?: d.minBrightness,
@@ -273,6 +284,8 @@ class SettingsStore(context: Context) : app.raum.data.weather.WeatherPrefs, app.
         const val KEY_SLEEP_AFTER = "display_sleep_after"
         const val KEY_SLEEP_ACTION = "display_sleep_action"
         const val KEY_PROX_WAKE = "display_proximity_wake"
+        const val KEY_PROX_DWELL = "display_proximity_dwell_ms"
+        const val KEY_PROX_RESTING = "display_proximity_resting_near"
         const val KEY_AUTO_BRIGHTNESS = "display_auto_brightness"
         const val KEY_MANUAL_BRIGHTNESS = "display_manual_brightness"
         const val KEY_MIN_BRIGHTNESS = "display_min_brightness"

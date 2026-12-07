@@ -538,6 +538,10 @@
     <string name="sleep_after">Ruhezustand nach</string>
     <string name="display_off_requires_owner">„Display aus“ nur im Kioskbetrieb.</string>
     <string name="proximity_wake">Bei Annäherung aufwecken</string>
+    <string name="proximity_dwell_title">Aufwecken erst nach</string>
+    <string name="proximity_dwell_instant">Sofort</string>
+    <string name="proximity_dwell_fraction">%1$s Sek.</string>
+    <string name="proximity_dwell_info">So lange muss der Näherungssensor durchgehend jemanden erkennen, bevor das Panel aufwacht. Kurzes Vorbeigehen weckt es dann nicht mehr.</string>
     <string name="auto_brightness">Automatische Helligkeit</string>
     <string name="min_brightness">Mindesthelligkeit: %1$d %%</string>
     <string name="brightness_value">Helligkeit: %1$d %%</string>
