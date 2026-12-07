@@ -72,7 +72,7 @@ class InMemoryProposalStore : ProposalStore {
 object ProposalCodec {
     private val json = AgentJson.lenient
 
-    fun sceneDto(s: Scene) = SceneDto(s.id.toString(), s.name, s.icon, s.actions.map { SceneActionDto(it.deviceId.toString(), it.command) })
+    fun sceneDto(s: Scene) = SceneDto(s.id.toString(), s.name, s.icon, s.actions.map { SceneActionDto(it.deviceId.toString(), it.command) }, s.appliances)
     fun automationDto(a: Automation) = AutomationDto(a.id.toString(), a.name, a.enabled, a.triggers, a.conditions, a.actions)
 
     fun encodeScene(s: Scene): String = json.encodeToString(SceneDto.serializer(), sceneDto(s))
@@ -80,7 +80,7 @@ object ProposalCodec {
 
     fun decodeScene(payload: String): Scene? = runCatching {
         val d = json.decodeFromString(SceneDto.serializer(), payload)
-        Scene(UUID.fromString(d.id), d.name, d.icon, d.actions.map { SceneAction(UUID.fromString(it.deviceId), it.command) })
+        Scene(UUID.fromString(d.id), d.name, d.icon, d.actions.map { SceneAction(UUID.fromString(it.deviceId), it.command) }, d.appliances)
     }.getOrNull()
 
     fun decodeAutomation(payload: String): Automation? = runCatching {

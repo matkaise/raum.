@@ -6,6 +6,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.raum.diagnostics.EventLog
 import app.raum.diagnostics.LogCategory
+import app.raum.appliances.ApplianceBridge
+import app.raum.appliances.SceneAppliance
+import app.raum.domain.models.ApplianceAction
 import app.raum.domain.models.Device
 import app.raum.domain.models.Scene
 import app.raum.domain.models.SceneAction
@@ -16,7 +19,9 @@ import app.raum.domain.usecases.SceneRunner
 import app.raum.domain.usecases.SceneTargets
 import app.raum.domain.usecases.UiMessageBus
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -31,6 +36,8 @@ data class SceneEditorState(
     val name: String = "",
     val icon: String = "home",
     val entries: List<SceneEntry> = emptyList(),
+    /** Haushaltsgeräte – je Gerät eine Aktion. */
+    val appliances: List<ApplianceAction> = emptyList(),
     val dirty: Boolean = false,
     val showErrors: Boolean = false,
     val busy: Boolean = false,
@@ -38,9 +45,11 @@ data class SceneEditorState(
 ) {
     /** Ressourcen-IDs der Fehlermeldungen (null = in Ordnung). */
     val nameError: Int? get() = if (name.isBlank()) R.string.error_name_required else null
-    val entriesError: Int? get() = if (entries.isEmpty()) R.string.error_scene_needs_device else null
+    val entriesError: Int? get() = if (isEmpty) R.string.error_scene_needs_device else null
+    val isEmpty: Boolean get() = entries.isEmpty() && appliances.isEmpty()
     val isValid: Boolean get() = nameError == null && entriesError == null
-    val actionCount: Int get() = entries.sumOf { SceneTargets.toCommands(it.target).size }
+    val actionCount: Int get() = entries.sumOf { SceneTargets.toCommands(it.target).size } + appliances.size
+    val deviceCount: Int get() = entries.size + appliances.size
 }
 
 /** Szeneneditor (SCN-001, SCN-002, SCN-004, SCN-005). */
@@ -52,11 +61,15 @@ class SceneEditorViewModel(
     private val messages: UiMessageBus,
     private val log: EventLog,
     private val strings: Strings,
+    private val bridge: ApplianceBridge? = null,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(SceneEditorState())
     val state: StateFlow<SceneEditorState> = _state.asStateFlow()
     val devices: StateFlow<List<Device>> = deviceService.devices
+    /** Haushaltsgeräte der verbundenen Dienste (Home Connect, MOVA, Grohe). */
+    val appliances: StateFlow<List<SceneAppliance>> = bridge?.appliances?.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+        ?: MutableStateFlow(emptyList())
 
     init {
         viewModelScope.launch {
@@ -74,6 +87,7 @@ class SceneEditorViewModel(
                     name = scene.name,
                     icon = scene.icon,
                     entries = entriesFrom(scene),
+                    appliances = scene.appliances,
                 )
             }
         }
@@ -100,6 +114,24 @@ class SceneEditorViewModel(
         s.copy(entries = s.entries + added)
     }
 
+    fun addAppliances(ids: Collection<String>) = edit { s ->
+        val present = s.appliances.map { it.applianceId }.toSet()
+        val known = appliances.value.associateBy { it.id }
+        val added = ids.filterNot { it in present }.mapNotNull { id -> known[id]?.let(ApplianceBridge::defaultAction) }
+        s.copy(appliances = s.appliances + added)
+    }
+
+    fun removeAppliance(id: String) = edit { s -> s.copy(appliances = s.appliances.filterNot { it.applianceId == id }) }
+
+    fun updateAppliance(action: ApplianceAction) = edit { s ->
+        s.copy(appliances = s.appliances.map { if (it.applianceId == action.applianceId) action else it })
+    }
+
+    /** Programmliste fürs Einstellfenster nachladen (Home Connect, 24 h zwischengespeichert). */
+    fun loadPrograms(id: String) {
+        viewModelScope.launch { bridge?.loadPrograms(id) }
+    }
+
     fun removeEntry(deviceId: UUID) = edit { s -> s.copy(entries = s.entries.filterNot { it.deviceId == deviceId }) }
 
     fun updateTarget(deviceId: UUID, target: DeviceTarget) = edit { s ->
@@ -123,12 +155,13 @@ class SceneEditorViewModel(
             name = s.name.trim(),
             icon = s.icon,
             actions = s.entries.flatMap { e -> SceneTargets.toCommands(e.target).map { SceneAction(e.deviceId, it) } },
+            appliances = s.appliances,
         )
     }
 
     /** Führt den aktuellen Entwurf aus, ohne zu speichern. */
     fun tryOut() {
-        if (state.value.entries.isEmpty() || state.value.busy) return
+        if (state.value.isEmpty || state.value.busy) return
         viewModelScope.launch {
             _state.update { it.copy(busy = true) }
             try { sceneRunner.run(draft().copy(name = state.value.name.ifBlank { strings.get(R.string.draft) })) }

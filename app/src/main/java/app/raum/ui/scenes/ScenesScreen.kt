@@ -110,7 +110,7 @@ fun ScenesScreen(
                 scene,
                 running = state.runningSceneId == scene.id,
                 done = finished == scene.id,
-                enabled = state.runningSceneId == null && scene.actions.isNotEmpty(),
+                enabled = state.runningSceneId == null && !scene.isEmpty,
                 onRun = { onRunScene(scene) },
                 modifier = mod,
                 tall = true,
@@ -158,7 +158,7 @@ fun ScenesScreen(
 @Composable
 fun sceneMix(scene: Scene, byId: Map<java.util.UUID, Device>): String {
     val devices = scene.actions.map { it.deviceId }.distinct().mapNotNull { byId[it] }
-    if (devices.isEmpty()) return stringResource(R.string.no_devices)
+    if (devices.isEmpty() && scene.appliances.isEmpty()) return stringResource(R.string.no_devices)
     val counts = devices.groupingBy { it.category }.eachCount()
     val parts = listOfNotNull(
         counts[DeviceCategory.LIGHT]?.let { pluralStringResource(R.plurals.scene_mix_lights, it, it) },
@@ -167,7 +167,8 @@ fun sceneMix(scene: Scene, byId: Map<java.util.UUID, Device>): String {
         counts[DeviceCategory.SWITCH]?.let { pluralStringResource(R.plurals.scene_mix_switches, it, it) },
     )
     val rest = devices.size - listOf(DeviceCategory.LIGHT, DeviceCategory.COVER, DeviceCategory.CLIMATE, DeviceCategory.SWITCH).sumOf { counts[it] ?: 0 }
-    return (parts + listOfNotNull(if (rest > 0) pluralStringResource(R.plurals.devices_count, rest, rest) else null)).joinToString(" · ")
+    val appliances = scene.appliances.size.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.scene_mix_appliances, it, it) }
+    return (parts + listOfNotNull(if (rest > 0) pluralStringResource(R.plurals.devices_count, rest, rest) else null, appliances)).joinToString(" · ")
 }
 
 /** Gestrichelte Karte „Neue Szene“ am Ende der Liste – wie „Hinzufügen“ bei den Geräten. */

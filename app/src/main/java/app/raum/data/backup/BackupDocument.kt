@@ -52,7 +52,14 @@ data class DeviceDto(
 )
 
 @Serializable data class SceneActionDto(val deviceId: String, val command: DeviceCommand)
-@Serializable data class SceneDto(val id: String, val name: String, val icon: String, val actions: List<SceneActionDto>)
+@Serializable data class SceneDto(
+    val id: String,
+    val name: String,
+    val icon: String,
+    val actions: List<SceneActionDto>,
+    /** Haushaltsgeräte (ältere Sicherungen kennen das Feld nicht). */
+    val appliances: List<app.raum.domain.models.ApplianceAction> = emptyList(),
+)
 
 @Serializable
 data class AutomationDto(

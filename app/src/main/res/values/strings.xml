@@ -2126,4 +2126,55 @@
         <item quantity="one">+%d more</item>
         <item quantity="other">+%d more</item>
     </plurals>
+    <string name="scene_household">Household</string>
+    <string name="scene_household_hint">start after the other devices · not ready = skipped</string>
+    <string name="scene_app_start">Start</string>
+    <string name="scene_app_stop">Stop</string>
+    <string name="scene_app_clean">Clean</string>
+    <string name="scene_app_mow">Mow</string>
+    <string name="scene_app_dock">Back to base</string>
+    <string name="scene_app_program">Programme</string>
+    <string name="scene_app_program_device">Selected on appliance</string>
+    <string name="scene_app_programs_loading">Loading programmes …</string>
+    <string name="scene_app_now">Right away</string>
+    <string name="scene_app_finish_at">done by %1$s</string>
+    <string name="scene_app_start_at">start at %1$s</string>
+    <string name="scene_app_pick_finish">Done by …</string>
+    <string name="scene_app_pick_start">Start at …</string>
+    <string name="scene_app_earlier">15 minutes earlier</string>
+    <string name="scene_app_later">15 minutes later</string>
+    <string name="scene_app_when">When</string>
+    <string name="scene_app_time_hint_finish">If the time has already passed when the scene runs, or is shorter than the programme, it starts right away.</string>
+    <string name="scene_app_time_hint_start">If the time has already passed when the scene runs, it starts right away.</string>
+    <string name="scene_app_not_ready">If it isn\'t ready</string>
+    <string name="scene_app_skip">Skip it and show a notice</string>
+    <string name="scene_app_catch_up">Start as soon as it\'s ready (up to %1$d h)</string>
+    <string name="scene_app_in">in “%1$s”</string>
+    <string name="scene_app_now_state">Right now</string>
+    <string name="scene_app_remote_ok">Remote start on</string>
+    <string name="scene_app_remote_on">Remote start allowed</string>
+    <string name="scene_app_remote_off">Remote start off</string>
+    <string name="scene_app_running">A programme is running</string>
+    <string name="scene_app_not_ready_skip">Not ready right now – would be skipped</string>
+    <string name="scene_app_not_ready_catch_up">Not ready right now – would start later</string>
+    <string name="scene_app_all_rooms">All rooms</string>
+    <string name="scene_app_all_zones">All zones</string>
+    <string name="scene_app_no_map">Map not loaded yet – cleans everything</string>
+    <string name="scene_app_coffee_hint">Rinses when switched on or off – no drinks in scenes</string>
+    <string name="scene_app_not_for_scenes">Not for scenes</string>
+    <string name="scene_app_not_for_scenes_water">Not for scenes – only pours with a glass</string>
+    <string name="scene_appliance_unavailable">Household appliances aren\'t connected</string>
+    <string name="scene_note_skipped">%1$s skipped: %2$s</string>
+    <string name="scene_note_deferred">%1$s will start as soon as it\'s ready</string>
+    <string name="scene_note_failed">%1$s: %2$s</string>
+    <string name="scene_skip_running">already running</string>
+    <string name="scene_skip_no_program">no programme selected on the appliance</string>
+    <string name="scene_log_caught_up">Started later for a scene</string>
+    <string name="scene_log_catch_up_expired">Not started for the scene – wasn\'t ready for %1$d h</string>
+    <string name="scene_app_program_device_short">As on appliance</string>
+    <plurals name="scene_mix_appliances">
+        <item quantity="one">%1$d appliance</item>
+        <item quantity="other">%1$d appliances</item>
+    </plurals>
+    <string name="scene_app_no_program">No programme selected on the appliance – choose one</string>
 </resources>

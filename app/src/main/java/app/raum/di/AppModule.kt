@@ -257,7 +257,9 @@ val appModule = module {
     single { CoreStartup(get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), calendar = get()) }
 
     single { DeviceService(get(), get(), get(), get(), get(), get()) }
-    single { SceneRunner(get(), get(), get(), get()) }
+    // Haushaltsgeräte in Szenen (Home Connect, MOVA)
+    single { app.raum.appliances.ApplianceBridge(hc = get(), mova = get(), grohe = get(), scope = get(), log = get(), strings = get()) }
+    single { SceneRunner(get(), get(), get(), get(), appliances = get<app.raum.appliances.ApplianceBridge>()) }
 
     // KI-Assistenten (MCP): nur Vorschläge, Bestätigung am Panel
     single { app.raum.agent.AgentClientStore(app.raum.agent.AgentPrefsStore(androidContext())) }
@@ -331,5 +333,5 @@ val appModule = module {
     viewModelOf(::HouseholdViewModel)
     viewModelOf(::MusicViewModel)
     viewModel { params -> AutomationEditorViewModel(params.getOrNull<UUID>(), get(), get(), get(), get(), get(), get(), get()) }
-    viewModel { params -> SceneEditorViewModel(params.getOrNull<UUID>(), get(), get(), get(), get(), get(), get()) }
+    viewModel { params -> SceneEditorViewModel(params.getOrNull<UUID>(), get(), get(), get(), get(), get(), get(), get<app.raum.appliances.ApplianceBridge>()) }
 }

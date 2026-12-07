@@ -1,5 +1,6 @@
 package app.raum.data.database
 
+import app.raum.domain.models.ApplianceAction
 import app.raum.domain.models.Automation
 import app.raum.domain.models.DeviceCommand
 import app.raum.domain.models.DeviceMetadata
@@ -66,16 +67,18 @@ internal fun SceneWithActions.toDomain() = Scene(
     actions = actions.sortedBy { it.position }.mapNotNull { a ->
         decodeCommand(a.commandJson)?.let { SceneAction(UUID.fromString(a.deviceId), it) }
     },
+    appliances = decodeList(scene.appliancesJson, ApplianceAction.serializer()),
 )
 
 internal fun Scene.toEntities(sortOrder: Int): Pair<SceneEntity, List<SceneActionEntity>> =
-    SceneEntity(id.toString(), name, icon, sortOrder) to actions.mapIndexed { i, a ->
+    SceneEntity(id.toString(), name, icon, sortOrder, CommandJson.encodeToString(ApplianceList, appliances)) to actions.mapIndexed { i, a ->
         SceneActionEntity(sceneId = id.toString(), position = i, deviceId = a.deviceId.toString(), commandJson = encodeCommand(a.command))
     }
 
 private val TriggerList = ListSerializer(Trigger.serializer())
 private val ConditionList = ListSerializer(Condition.serializer())
 private val ActionList = ListSerializer(AutomationAction.serializer())
+private val ApplianceList = ListSerializer(ApplianceAction.serializer())
 
 /** Elementweise dekodieren: Ein unbekannter Eintrag (neuere Version) verwirft nicht die ganze Liste. */
 private fun <T> decodeList(json: String, element: kotlinx.serialization.KSerializer<T>): List<T> =

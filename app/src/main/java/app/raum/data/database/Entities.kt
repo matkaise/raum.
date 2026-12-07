@@ -58,6 +58,9 @@ data class SceneEntity(
     val name: String,
     val icon: String,
     val sortOrder: Int,
+    /** [app.raum.domain.models.ApplianceAction]s als JSON-Liste (Haushaltsgeräte haben keine Zeile in `devices`). */
+    @androidx.room.ColumnInfo(defaultValue = "[]")
+    val appliancesJson: String = "[]",
 )
 
 @Entity(

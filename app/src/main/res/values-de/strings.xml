@@ -2125,4 +2125,55 @@
         <item quantity="one">+%d weiterer</item>
         <item quantity="other">+%d weitere</item>
     </plurals>
+    <string name="scene_household">Haushalt</string>
+    <string name="scene_household_hint">starten nach den übrigen Geräten · nicht bereit = wird übersprungen</string>
+    <string name="scene_app_start">Starten</string>
+    <string name="scene_app_stop">Stoppen</string>
+    <string name="scene_app_clean">Reinigen</string>
+    <string name="scene_app_mow">Mähen</string>
+    <string name="scene_app_dock">Zur Station</string>
+    <string name="scene_app_program">Programm</string>
+    <string name="scene_app_program_device">Am Gerät gewählt</string>
+    <string name="scene_app_programs_loading">Programme werden geladen …</string>
+    <string name="scene_app_now">Sofort</string>
+    <string name="scene_app_finish_at">fertig um %1$s</string>
+    <string name="scene_app_start_at">Start um %1$s</string>
+    <string name="scene_app_pick_finish">Fertig um …</string>
+    <string name="scene_app_pick_start">Start um …</string>
+    <string name="scene_app_earlier">15 Minuten früher</string>
+    <string name="scene_app_later">15 Minuten später</string>
+    <string name="scene_app_when">Wann</string>
+    <string name="scene_app_time_hint_finish">Ist die Uhrzeit beim Ausführen schon vorbei oder kürzer als das Programm, startet es sofort.</string>
+    <string name="scene_app_time_hint_start">Ist die Uhrzeit beim Ausführen schon vorbei, startet es sofort.</string>
+    <string name="scene_app_not_ready">Wenn es nicht bereit ist</string>
+    <string name="scene_app_skip">Überspringen, Hinweis auf dem Panel</string>
+    <string name="scene_app_catch_up">Nachholen, sobald es bereit ist (bis %1$d h)</string>
+    <string name="scene_app_in">in „%1$s“</string>
+    <string name="scene_app_now_state">Jetzt</string>
+    <string name="scene_app_remote_ok">Fernstart aktiv</string>
+    <string name="scene_app_remote_on">Fernstart erlaubt</string>
+    <string name="scene_app_remote_off">Fernstart aus</string>
+    <string name="scene_app_running">Ein Programm läuft</string>
+    <string name="scene_app_not_ready_skip">Gerade nicht bereit – würde übersprungen</string>
+    <string name="scene_app_not_ready_catch_up">Gerade nicht bereit – würde nachgeholt</string>
+    <string name="scene_app_all_rooms">Alle Räume</string>
+    <string name="scene_app_all_zones">Alle Zonen</string>
+    <string name="scene_app_no_map">Karte noch nicht geladen – reinigt alles</string>
+    <string name="scene_app_coffee_hint">Spült beim Ein- und Ausschalten – Getränke nicht in Szenen</string>
+    <string name="scene_app_not_for_scenes">Nicht für Szenen</string>
+    <string name="scene_app_not_for_scenes_water">Nicht für Szenen – zapft nur mit Glas</string>
+    <string name="scene_appliance_unavailable">Haushaltsgeräte sind nicht verbunden</string>
+    <string name="scene_note_skipped">%1$s übersprungen: %2$s</string>
+    <string name="scene_note_deferred">%1$s startet, sobald es bereit ist</string>
+    <string name="scene_note_failed">%1$s: %2$s</string>
+    <string name="scene_skip_running">läuft bereits</string>
+    <string name="scene_skip_no_program">kein Programm am Gerät gewählt</string>
+    <string name="scene_log_caught_up">Für eine Szene nachgeholt</string>
+    <string name="scene_log_catch_up_expired">Für die Szene nicht nachgeholt – %1$d h lang nicht bereit</string>
+    <string name="scene_app_program_device_short">Wie am Gerät</string>
+    <plurals name="scene_mix_appliances">
+        <item quantity="one">%1$d Haushaltsgerät</item>
+        <item quantity="other">%1$d Haushaltsgeräte</item>
+    </plurals>
+    <string name="scene_app_no_program">Kein Programm am Gerät gewählt – bitte eins wählen</string>
 </resources>

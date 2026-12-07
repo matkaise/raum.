@@ -88,6 +88,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.raum.R
+import app.raum.appliances.SceneAppliance
+import app.raum.domain.models.ApplianceAction
 import app.raum.domain.models.CoverCapability
 import app.raum.domain.models.CoverMovement
 import app.raum.domain.models.Device
@@ -144,13 +146,15 @@ fun SceneEditorScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val devices by viewModel.devices.collectAsStateWithLifecycle()
+    val appliances by viewModel.appliances.collectAsStateWithLifecycle()
     var picking by remember { mutableStateOf(false) }
     var toneFor by remember { mutableStateOf<UUID?>(null) }
+    var settingsFor by remember { mutableStateOf<String?>(null) }
     var confirmDiscard by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
 
     LaunchedEffect(state.closed) { if (state.closed) onClose() }
-    BackHandler(enabled = state.dirty && !picking) { confirmDiscard = true }
+    BackHandler(enabled = state.dirty && !picking && toneFor == null && settingsFor == null) { confirmDiscard = true }
     val back = { if (state.dirty) { confirmDiscard = true } else { onClose() } }
 
     if (state.loading) return
@@ -175,14 +179,14 @@ fun SceneEditorScreen(
                 Text(title, style = SkyTextStyle, color = SkyText, fontSize = 44.sp, fontWeight = FontWeight.Light, letterSpacing = (-1).sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 SkyChip(
                     null, SkyText,
-                    pluralStringResource(R.plurals.devices_count, state.entries.size, state.entries.size) + " · " +
+                    pluralStringResource(R.plurals.devices_count, state.deviceCount, state.deviceCount) + " · " +
                         pluralStringResource(R.plurals.actions_count, state.actionCount, state.actionCount),
                     height = 40,
                 )
                 Spacer(Modifier.weight(1f))
-                val canTry = state.entries.isNotEmpty() && !state.busy
+                val canTry = !state.isEmpty && !state.busy
                 Row(
-                    Modifier.height(56.dp).alpha(if (state.entries.isNotEmpty()) 1f else 0.5f).clip(RoundedCornerShape(28.dp))
+                    Modifier.height(56.dp).alpha(if (!state.isEmpty) 1f else 0.5f).clip(RoundedCornerShape(28.dp))
                         .background(Color.White.copy(alpha = 0.2f)).border(1.dp, Color.White.copy(alpha = 0.5f), RoundedCornerShape(28.dp))
                         .clickable(enabled = canTry, onClick = viewModel::tryOut).padding(horizontal = 22.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -218,8 +222,25 @@ fun SceneEditorScreen(
                                 onRemove = { viewModel.removeEntry(entry.deviceId) },
                             )
                         }
+                        if (state.appliances.isNotEmpty()) {
+                            item(span = { GridItemSpan(2) }, key = "household") {
+                                Row(Modifier.padding(top = 6.dp, start = 4.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Text(stringResource(R.string.scene_household).uppercase(), style = SkyTextStyle, color = SkyText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.6.sp)
+                                    Text(stringResource(R.string.scene_household_hint), style = SkyTextStyle, color = SkyTextSoft, fontSize = 14.sp)
+                                }
+                            }
+                            items(state.appliances, key = { "a-" + it.applianceId }) { action ->
+                                ApplianceCard(
+                                    app = appliances.firstOrNull { it.id == action.applianceId },
+                                    action = action,
+                                    onChange = viewModel::updateAppliance,
+                                    onSettings = { settingsFor = action.applianceId },
+                                    onRemove = { viewModel.removeAppliance(action.applianceId) },
+                                )
+                            }
+                        }
                         item(span = { GridItemSpan(2) }) {
-                            DashedButton(stringResource(R.string.devices_add), if (state.entries.isEmpty()) stringResource(R.string.scene_devices_empty_text) else null) { picking = true }
+                            DashedButton(stringResource(R.string.devices_add), if (state.isEmpty) stringResource(R.string.scene_devices_empty_text) else null) { picking = true }
                         }
                     }
                 }
@@ -230,10 +251,20 @@ fun SceneEditorScreen(
             DevicePicker(
                 devices = devices.filter { SceneTargets.isSceneCapable(it) },
                 existing = state.entries.map { it.deviceId }.toSet(),
+                appliances = appliances,
+                existingAppliances = state.appliances.map { it.applianceId }.toSet(),
                 rooms = rooms,
                 sceneName = title,
                 onDismiss = { picking = false },
-                onConfirm = { viewModel.addDevices(it); picking = false },
+                onConfirm = { ids, applianceIds -> viewModel.addDevices(ids); viewModel.addAppliances(applianceIds); picking = false },
+            )
+        }
+        settingsFor?.let { id ->
+            val action = state.appliances.firstOrNull { it.applianceId == id } as? ApplianceAction.Start
+            if (action == null) settingsFor = null
+            else ApplianceSheet(
+                app = appliances.firstOrNull { it.id == id }, action = action, sceneName = title,
+                onLoad = { viewModel.loadPrograms(id) }, onChange = viewModel::updateAppliance, onDismiss = { settingsFor = null },
             )
         }
         toneFor?.let { id ->
@@ -466,7 +497,7 @@ private fun EntryCard(
 }
 
 @Composable
-private fun OnOff(on: Boolean, modifier: Modifier, onChange: (Boolean) -> Unit) {
+internal fun OnOff(on: Boolean, modifier: Modifier, onChange: (Boolean) -> Unit) {
     val g = LocalGlass.current
     Row(modifier.height(44.dp).clip(RoundedCornerShape(22.dp)).background(g.chip).padding(3.dp)) {
         listOf(false to R.string.state_off, true to R.string.state_on).forEach { (v, label) ->
@@ -480,7 +511,7 @@ private fun OnOff(on: Boolean, modifier: Modifier, onChange: (Boolean) -> Unit) 
 }
 
 @Composable
-private fun Choice(label: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+internal fun Choice(label: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val g = LocalGlass.current
     Box(
         modifier.height(44.dp).clip(RoundedCornerShape(22.dp)).background(if (selected) Ink else g.chip).clickable(onClick = onClick),
@@ -678,12 +709,16 @@ private fun androidx.compose.foundation.layout.BoxScope.GapPair(decLabel: String
 private fun DevicePicker(
     devices: List<Device>,
     existing: Set<UUID>,
+    appliances: List<SceneAppliance>,
+    existingAppliances: Set<String>,
     rooms: List<Room>,
     sceneName: String,
     onDismiss: () -> Unit,
-    onConfirm: (Set<UUID>) -> Unit,
+    onConfirm: (Set<UUID>, Set<String>) -> Unit,
 ) {
     var selected by remember { mutableStateOf(emptySet<UUID>()) }
+    var selectedAppliances by remember { mutableStateOf(emptySet<String>()) }
+    val count = selected.size + selectedAppliances.size
     val noRipple = remember { MutableInteractionSource() }
     BackHandler(onBack = onDismiss)
     val groups: List<Pair<Room?, List<Device>>> = rooms.map { r -> r to devices.filter { it.roomId == r.id } } +
@@ -722,6 +757,20 @@ private fun DevicePicker(
                             }
                         }
                     }
+                    if (appliances.isNotEmpty()) {
+                        item(key = "h-household") {
+                            Text(stringResource(R.string.scene_household).uppercase(), color = Ink.copy(alpha = 0.62f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.6.sp, modifier = Modifier.padding(top = 8.dp))
+                        }
+                        item(key = "g-household") {
+                            FixedGrid(appliances, columns = 6, spacing = 10.dp) { a, mod ->
+                                val already = a.id in existingAppliances
+                                val on = a.id in selectedAppliances
+                                AppliancePickTile(a, already, on, mod) {
+                                    if (!already) selectedAppliances = if (on) selectedAppliances - a.id else selectedAppliances + a.id
+                                }
+                            }
+                        }
+                    }
                 }
                 Row(Modifier.padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(stringResource(R.string.scene_add_hint), color = Ink.copy(alpha = 0.62f), fontSize = 14.sp, modifier = Modifier.weight(1f))
@@ -729,12 +778,12 @@ private fun DevicePicker(
                         Text(stringResource(R.string.action_cancel), fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                     }
                     Box(
-                        Modifier.height(60.dp).alpha(if (selected.isEmpty()) 0.45f else 1f).clip(RoundedCornerShape(30.dp)).background(Ink)
-                            .clickable(enabled = selected.isNotEmpty()) { onConfirm(selected) }.padding(horizontal = 30.dp),
+                        Modifier.height(60.dp).alpha(if (count == 0) 0.45f else 1f).clip(RoundedCornerShape(30.dp)).background(Ink)
+                            .clickable(enabled = count > 0) { onConfirm(selected, selectedAppliances) }.padding(horizontal = 30.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            if (selected.isEmpty()) stringResource(R.string.devices_add) else stringResource(R.string.scene_add_n, selected.size),
+                            if (count == 0) stringResource(R.string.devices_add) else stringResource(R.string.scene_add_n, count),
                             color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
                         )
                     }

@@ -24,7 +24,12 @@ data class Scene(
     val name: String,
     val icon: String,
     val actions: List<SceneAction>,
-)
+    /** Haushaltsgeräte (Home Connect, MOVA) – laufen nach den Gerätebefehlen, siehe [ApplianceAction]. */
+    val appliances: List<ApplianceAction> = emptyList(),
+) {
+    /** Nichts zu tun – weder Gerätebefehle noch Haushaltsgeräte. */
+    val isEmpty: Boolean get() = actions.isEmpty() && appliances.isEmpty()
+}
 
 /** Eine Szenenaktion ist ein Matter-Befehl an ein bestimmtes Gerät. */
 data class SceneAction(
