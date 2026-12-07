@@ -59,6 +59,8 @@ data class DeviceDto(
     val actions: List<SceneActionDto>,
     /** Haushaltsgeräte (ältere Sicherungen kennen das Feld nicht). */
     val appliances: List<app.raum.domain.models.ApplianceAction> = emptyList(),
+    /** Verzögerung je Gerät in Sekunden (ältere Sicherungen kennen das Feld nicht). */
+    val delays: Map<String, Int> = emptyMap(),
 )
 
 @Serializable

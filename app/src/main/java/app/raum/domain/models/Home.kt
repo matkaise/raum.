@@ -26,9 +26,28 @@ data class Scene(
     val actions: List<SceneAction>,
     /** Haushaltsgeräte (Home Connect, MOVA) – laufen nach den Gerätebefehlen, siehe [ApplianceAction]. */
     val appliances: List<ApplianceAction> = emptyList(),
+    /**
+     * Verzögerung je Gerät in Sekunden nach dem Start der Szene, Schlüssel = Geräte-ID ([UUID] als Text) bzw.
+     * [ApplianceAction.applianceId]. Fehlt ein Gerät, läuft es sofort („Haus verlassen“: Storen sofort, Licht nach 2 min).
+     */
+    val delays: Map<String, Int> = emptyMap(),
 ) {
     /** Nichts zu tun – weder Gerätebefehle noch Haushaltsgeräte. */
     val isEmpty: Boolean get() = actions.isEmpty() && appliances.isEmpty()
+
+    fun delayOf(deviceId: UUID): Int = delays[deviceId.toString()] ?: 0
+    fun delayOf(appliance: ApplianceAction): Int = delays[appliance.applianceId] ?: 0
+
+    /** Nur Verzögerungen für Geräte, die in der Szene sind, und nur positive (gekappt auf [MAX_DELAY_SECONDS]). */
+    fun cleanDelays(): Map<String, Int> {
+        val keys = actions.map { it.deviceId.toString() }.toSet() + appliances.map { it.applianceId }
+        return delays.filter { (k, v) -> k in keys && v > 0 }.mapValues { it.value.coerceAtMost(MAX_DELAY_SECONDS) }
+    }
+
+    companion object {
+        /** Längste Verzögerung eines Geräts: 2 h. */
+        const val MAX_DELAY_SECONDS = 7_200
+    }
 }
 
 /** Eine Szenenaktion ist ein Matter-Befehl an ein bestimmtes Gerät. */

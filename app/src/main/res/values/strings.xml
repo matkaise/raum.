@@ -2177,4 +2177,27 @@
         <item quantity="other">%1$d appliances</item>
     </plurals>
     <string name="scene_app_no_program">No programme selected on the appliance – choose one</string>
+    <string name="scene_delay_now">Right away</string>
+    <string name="scene_delay_after">after %1$s</string>
+    <string name="scene_delay_title">When?</string>
+    <string name="scene_delay_sub">%1$s · in “%2$s”</string>
+    <string name="scene_delay_after_start">After the scene starts</string>
+    <string name="scene_delay_finer">Finer:</string>
+    <string name="scene_delay_less">30 seconds earlier</string>
+    <string name="scene_delay_more">30 seconds later</string>
+    <string name="scene_delay_finer_hint">in 30-second steps, up to 2 h</string>
+    <string name="scene_delay_scope">Applies to</string>
+    <string name="scene_delay_only">Only %1$s</string>
+    <string name="scene_delay_all">All %1$s in this scene</string>
+    <string name="scene_delay_hint">While the scene waits, the panel shows a countdown – you can cancel or run everything right away.</string>
+    <string name="scene_pending_running">Running</string>
+    <string name="scene_pending_ends">done at %1$s</string>
+    <string name="scene_pending_in">in %1$s</string>
+    <string name="scene_pending_done_part">First steps done</string>
+    <string name="scene_pending_now">Now</string>
+    <string name="scene_pending_bar">%1$s in %2$s</string>
+    <string name="log_scene_started_pending">“%1$s” started – further steps for %2$d s</string>
+    <string name="msg_scene_started_pending">“%1$s” is running – more steps follow</string>
+    <string name="log_scene_cancelled">“%1$s” cancelled – pending steps dropped (%2$d devices)</string>
+    <string name="msg_scene_cancelled">“%1$s” cancelled</string>
 </resources>

@@ -145,6 +145,7 @@ fun RaumApp(
     calendar: app.raum.calendar.CalendarService = koinInject(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val pendingScenes by viewModel.pendingScenes.collectAsStateWithLifecycle()
     val household by homeConnect.state.collectAsStateWithLifecycle()
     val groheState by grohe.state.collectAsStateWithLifecycle()
     val movaState by mova.state.collectAsStateWithLifecycle()
@@ -319,6 +320,9 @@ fun RaumApp(
                             onDuplicateScene = viewModel::duplicateScene,
                             onDeleteScene = viewModel::deleteScene,
                             onOpenProposals = { navController.navigate(PROPOSALS) },
+                            pending = pendingScenes,
+                            onCancelScene = viewModel::cancelScene,
+                            onRunSceneNow = viewModel::runSceneNow,
                         )
                     }
                     composable(TopLevel.HOUSEHOLD.route) {
@@ -372,7 +376,15 @@ fun RaumApp(
             }
         }
 
-        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp)) { data ->
+        // Szene mit verzögerten Schritten: Leiste unten auf jeder Seite (die früheste zuerst)
+        val pendingFirst = pendingScenes.values.minByOrNull { p -> p.next?.let(p::dueAt) ?: p.endsAt }
+        if (pendingFirst != null) {
+            app.raum.ui.scenes.PendingSceneBar(
+                pendingFirst, state.devices.associateBy { it.id }, onCancel = { viewModel.cancelScene(pendingFirst.sceneId) },
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp),
+            )
+        }
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = if (pendingFirst != null) 92.dp else 16.dp)) { data ->
             val error = lastMessage?.isError == true
             Snackbar(
                 snackbarData = data,

@@ -259,7 +259,7 @@ val appModule = module {
     single { DeviceService(get(), get(), get(), get(), get(), get()) }
     // Haushaltsgeräte in Szenen (Home Connect, MOVA)
     single { app.raum.appliances.ApplianceBridge(hc = get(), mova = get(), grohe = get(), scope = get(), log = get(), strings = get()) }
-    single { SceneRunner(get(), get(), get(), get(), appliances = get<app.raum.appliances.ApplianceBridge>()) }
+    single { SceneRunner(get(), get(), get(), get(), appliances = get<app.raum.appliances.ApplianceBridge>(), scope = get()) }
 
     // KI-Assistenten (MCP): nur Vorschläge, Bestätigung am Panel
     single { app.raum.agent.AgentClientStore(app.raum.agent.AgentPrefsStore(androidContext())) }

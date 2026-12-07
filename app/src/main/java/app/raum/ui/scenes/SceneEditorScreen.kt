@@ -150,11 +150,12 @@ fun SceneEditorScreen(
     var picking by remember { mutableStateOf(false) }
     var toneFor by remember { mutableStateOf<UUID?>(null) }
     var settingsFor by remember { mutableStateOf<String?>(null) }
+    var delayFor by remember { mutableStateOf<String?>(null) }
     var confirmDiscard by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
 
     LaunchedEffect(state.closed) { if (state.closed) onClose() }
-    BackHandler(enabled = state.dirty && !picking && toneFor == null && settingsFor == null) { confirmDiscard = true }
+    BackHandler(enabled = state.dirty && !picking && toneFor == null && settingsFor == null && delayFor == null) { confirmDiscard = true }
     val back = { if (state.dirty) { confirmDiscard = true } else { onClose() } }
 
     if (state.loading) return
@@ -212,8 +213,20 @@ fun SceneEditorScreen(
                         GridCells.Fixed(2), Modifier.fillMaxSize(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
+                        if (state.delays.values.any { it > 0 }) {
+                            item(span = { GridItemSpan(2) }, key = "timeline") {
+                                val stops = (state.entries.map { it.deviceId.toString() } + state.appliances.map { it.applianceId })
+                                    .groupBy { state.delays[it] ?: 0 }.toSortedMap()
+                                    .map { (secs, keys) ->
+                                        TimelineStop(secs, deviceMix(keys.mapNotNull { k -> runCatching { UUID.fromString(k) }.getOrNull()?.let(byId::get) }, keys.count { k -> state.appliances.any { it.applianceId == k } }))
+                                    }
+                                DelayTimeline(stops)
+                            }
+                        }
                         items(state.entries, key = { it.deviceId }) { entry ->
                             EntryCard(
+                                delay = state.delays[entry.deviceId.toString()] ?: 0,
+                                onDelay = { delayFor = entry.deviceId.toString() },
                                 device = byId[entry.deviceId],
                                 roomName = rooms.firstOrNull { it.id == byId[entry.deviceId]?.roomId }?.name,
                                 target = entry.target,
@@ -231,6 +244,8 @@ fun SceneEditorScreen(
                             }
                             items(state.appliances, key = { "a-" + it.applianceId }) { action ->
                                 ApplianceCard(
+                                    delay = state.delays[action.applianceId] ?: 0,
+                                    onDelay = { delayFor = action.applianceId },
                                     app = appliances.firstOrNull { it.id == action.applianceId },
                                     action = action,
                                     onChange = viewModel::updateAppliance,
@@ -257,6 +272,23 @@ fun SceneEditorScreen(
                 sceneName = title,
                 onDismiss = { picking = false },
                 onConfirm = { ids, applianceIds -> viewModel.addDevices(ids); viewModel.addAppliances(applianceIds); picking = false },
+            )
+        }
+        delayFor?.let { key ->
+            val appliance = state.appliances.firstOrNull { it.applianceId == key }
+            val deviceId = if (appliance == null) runCatching { UUID.fromString(key) }.getOrNull() else null
+            val name = appliance?.let { a -> appliances.firstOrNull { it.id == a.applianceId }?.name } ?: deviceId?.let { byId[it]?.displayName } ?: stringResource(R.string.device_unknown)
+            // „Gilt für alle“: alle Haushaltsgeräte bzw. alle Geräte derselben Art in der Szene
+            val category = deviceId?.let { byId[it]?.category }
+            val groupKeys = if (appliance != null) state.appliances.map { it.applianceId }
+            else state.entries.filter { category != null && byId[it.deviceId]?.category == category }.map { it.deviceId.toString() }
+            val groupLabel = if (groupKeys.size > 1) {
+                if (appliance != null) deviceMix(emptyList(), groupKeys.size) else deviceMix(groupKeys.mapNotNull { byId[UUID.fromString(it)] }, 0)
+            } else null
+            DelaySheet(
+                deviceName = name, sceneName = title, seconds = state.delays[key] ?: 0, groupLabel = groupLabel,
+                onApply = { secs, all -> viewModel.setDelay(if (all) groupKeys else listOf(key), secs); delayFor = null },
+                onDismiss = { delayFor = null },
             )
         }
         settingsFor?.let { id ->
@@ -408,6 +440,8 @@ private fun lightColorOf(t: DeviceTarget.Light): Color? = t.color?.let { Color(i
 
 @Composable
 private fun EntryCard(
+    delay: Int,
+    onDelay: () -> Unit,
     device: Device?,
     roomName: String?,
     target: DeviceTarget,
@@ -421,21 +455,12 @@ private fun EntryCard(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            EntryArt(device, target)
+            OfflineBadge(device != null && !device.isOnline) { EntryArt(device, target) }
             Column(Modifier.weight(1f)) {
                 Text(device?.displayName ?: stringResource(R.string.device_unknown), color = g.ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 roomName?.let { Text(it, color = g.soft, fontSize = 13.sp, maxLines = 1) }
             }
-            if (device != null && !device.isOnline) {
-                Row(
-                    Modifier.height(28.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFFB3261E).copy(alpha = 0.1f)).padding(horizontal = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(Icons.Outlined.CloudOff, null, Modifier.size(14.dp), tint = Color(0xFFB3261E))
-                    Spacer(Modifier.width(5.dp))
-                    Text(stringResource(R.string.state_offline), color = Color(0xFFB3261E), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                }
-            }
+            DelayChip(delay, onDelay)
             Box(
                 Modifier.size(40.dp).clip(CircleShape).background(g.chip).clickable(onClickLabel = stringResource(R.string.scene_remove_device), onClick = onRemove),
                 contentAlignment = Alignment.Center,

@@ -61,6 +61,9 @@ data class SceneEntity(
     /** [app.raum.domain.models.ApplianceAction]s als JSON-Liste (Haushaltsgeräte haben keine Zeile in `devices`). */
     @androidx.room.ColumnInfo(defaultValue = "[]")
     val appliancesJson: String = "[]",
+    /** Verzögerung je Gerät in Sekunden als JSON-Objekt (Geräte-ID → Sekunden), siehe [app.raum.domain.models.Scene.delays]. */
+    @androidx.room.ColumnInfo(defaultValue = "{}")
+    val delaysJson: String = "{}",
 )
 
 @Entity(

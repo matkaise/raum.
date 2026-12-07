@@ -12,6 +12,7 @@ import app.raum.domain.models.AutomationAction
 import app.raum.domain.models.Condition
 import app.raum.domain.models.Trigger
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import java.time.Instant
@@ -68,10 +69,11 @@ internal fun SceneWithActions.toDomain() = Scene(
         decodeCommand(a.commandJson)?.let { SceneAction(UUID.fromString(a.deviceId), it) }
     },
     appliances = decodeList(scene.appliancesJson, ApplianceAction.serializer()),
+    delays = runCatching { CommandJson.decodeFromString(DelayMap, scene.delaysJson) }.getOrDefault(emptyMap()),
 )
 
 internal fun Scene.toEntities(sortOrder: Int): Pair<SceneEntity, List<SceneActionEntity>> =
-    SceneEntity(id.toString(), name, icon, sortOrder, CommandJson.encodeToString(ApplianceList, appliances)) to actions.mapIndexed { i, a ->
+    SceneEntity(id.toString(), name, icon, sortOrder, CommandJson.encodeToString(ApplianceList, appliances), CommandJson.encodeToString(DelayMap, cleanDelays())) to actions.mapIndexed { i, a ->
         SceneActionEntity(sceneId = id.toString(), position = i, deviceId = a.deviceId.toString(), commandJson = encodeCommand(a.command))
     }
 
@@ -79,6 +81,7 @@ private val TriggerList = ListSerializer(Trigger.serializer())
 private val ConditionList = ListSerializer(Condition.serializer())
 private val ActionList = ListSerializer(AutomationAction.serializer())
 private val ApplianceList = ListSerializer(ApplianceAction.serializer())
+private val DelayMap = kotlinx.serialization.builtins.MapSerializer(String.serializer(), Int.serializer())
 
 /** Elementweise dekodieren: Ein unbekannter Eintrag (neuere Version) verwirft nicht die ganze Liste. */
 private fun <T> decodeList(json: String, element: kotlinx.serialization.KSerializer<T>): List<T> =

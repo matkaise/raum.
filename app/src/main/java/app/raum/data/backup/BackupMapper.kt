@@ -60,7 +60,7 @@ object BackupMapper {
         devices = devices.map {
             DeviceDto(it.id.toString(), it.matterNodeId.toString(), it.displayName, it.roomId?.toString(), it.vendorName, it.productName, it.favorite, it.endpointId, it.switchAsLight)
         },
-        scenes = scenes.map { s -> SceneDto(s.id.toString(), s.name, s.icon, s.actions.map { SceneActionDto(it.deviceId.toString(), it.command) }, s.appliances) },
+        scenes = scenes.map { s -> SceneDto(s.id.toString(), s.name, s.icon, s.actions.map { SceneActionDto(it.deviceId.toString(), it.command) }, s.appliances, s.cleanDelays()) },
         automations = automations.map { AutomationDto(it.id.toString(), it.name, it.enabled, it.triggers, it.conditions, it.actions) },
         settings = settings,
     )
@@ -110,7 +110,7 @@ object BackupMapper {
             val actions = s.actions.mapNotNull { a ->
                 uuid(a.deviceId)?.takeIf { it in deviceIds }?.let { SceneAction(it, a.command) } ?: run { droppedActions++; null }
             }
-            Scene(id, s.name, s.icon, actions, s.appliances)
+            Scene(id, s.name, s.icon, actions, s.appliances, s.delays).let { it.copy(delays = it.cleanDelays()) }
         }
         if (droppedActions > 0) warnings += RestoreWarning.DroppedSceneActions(droppedActions)
         val sceneIds = scenes.map { it.id }.toSet()

@@ -35,7 +35,7 @@ abstract class RaumDatabase : RoomDatabase() {
 
     companion object {
         const val NAME = "raum.db"
-        const val VERSION = 7
+        const val VERSION = 8
 
         fun create(context: Context): RaumDatabase {
             DatabaseSafety.snapshotBeforeMigration(context)

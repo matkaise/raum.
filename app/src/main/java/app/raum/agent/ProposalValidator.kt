@@ -72,8 +72,9 @@ object ProposalValidator {
             }
         }
         if (errors.isNotEmpty()) return Checked.Invalid(errors)
-        // Haushaltsgeräte kann der Agent nicht setzen – beim Ändern bleiben die vorhandenen erhalten
-        return Checked.Ok(Scene(existing?.id ?: UUID.randomUUID(), name, icon ?: existing?.icon ?: DEFAULT_SCENE_ICON, actions, existing?.appliances.orEmpty()))
+        // Haushaltsgeräte und Verzögerungen kann der Agent nicht setzen – beim Ändern bleiben die vorhandenen erhalten
+        val scene = Scene(existing?.id ?: UUID.randomUUID(), name, icon ?: existing?.icon ?: DEFAULT_SCENE_ICON, actions, existing?.appliances.orEmpty(), existing?.delays.orEmpty())
+        return Checked.Ok(scene.copy(delays = scene.cleanDelays()))
     }
 
     fun automation(input: AgentAutomationInput, home: HomeSnapshot): Checked<Automation> {

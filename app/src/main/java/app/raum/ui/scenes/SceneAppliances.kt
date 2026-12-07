@@ -141,6 +141,8 @@ private fun programLabel(app: SceneAppliance?, key: String?): String =
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ApplianceCard(
+    delay: Int,
+    onDelay: () -> Unit,
     app: SceneAppliance?,
     action: ApplianceAction,
     onChange: (ApplianceAction) -> Unit,
@@ -155,21 +157,12 @@ internal fun ApplianceCard(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            ApplianceArt(kind)
+            OfflineBadge(app != null && !app.online) { ApplianceArt(kind) }
             Column(Modifier.weight(1f)) {
                 Text(app?.name ?: stringResource(R.string.device_unknown), color = g.ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(source(kind), color = g.soft, fontSize = 13.sp, maxLines = 1)
             }
-            if (app != null && !app.online) {
-                Row(
-                    Modifier.height(28.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFFB3261E).copy(alpha = 0.1f)).padding(horizontal = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(Icons.Outlined.CloudOff, null, Modifier.size(14.dp), tint = Color(0xFFB3261E))
-                    Spacer(Modifier.width(5.dp))
-                    Text(stringResource(R.string.state_offline), color = Color(0xFFB3261E), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                }
-            }
+            DelayChip(delay, onDelay)
             Box(
                 Modifier.size(40.dp).clip(CircleShape).background(g.chip).clickable(onClickLabel = stringResource(R.string.scene_remove_device), onClick = onRemove),
                 contentAlignment = Alignment.Center,

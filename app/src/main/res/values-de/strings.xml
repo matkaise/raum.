@@ -2176,4 +2176,27 @@
         <item quantity="other">%1$d Haushaltsgeräte</item>
     </plurals>
     <string name="scene_app_no_program">Kein Programm am Gerät gewählt – bitte eins wählen</string>
+    <string name="scene_delay_now">Sofort</string>
+    <string name="scene_delay_after">nach %1$s</string>
+    <string name="scene_delay_title">Wann?</string>
+    <string name="scene_delay_sub">%1$s · in „%2$s“</string>
+    <string name="scene_delay_after_start">Nach dem Start der Szene</string>
+    <string name="scene_delay_finer">Feiner:</string>
+    <string name="scene_delay_less">30 Sekunden früher</string>
+    <string name="scene_delay_more">30 Sekunden später</string>
+    <string name="scene_delay_finer_hint">in 30-Sekunden-Schritten, bis 2 h</string>
+    <string name="scene_delay_scope">Gilt für</string>
+    <string name="scene_delay_only">Nur %1$s</string>
+    <string name="scene_delay_all">Alle %1$s in dieser Szene</string>
+    <string name="scene_delay_hint">Während die Szene wartet, zeigt das Panel einen Countdown – du kannst abbrechen oder alles sofort ausführen.</string>
+    <string name="scene_pending_running">Läuft</string>
+    <string name="scene_pending_ends">fertig um %1$s</string>
+    <string name="scene_pending_in">in %1$s</string>
+    <string name="scene_pending_done_part">Erste Schritte erledigt</string>
+    <string name="scene_pending_now">Jetzt</string>
+    <string name="scene_pending_bar">%1$s in %2$s</string>
+    <string name="log_scene_started_pending">„%1$s“ gestartet – weitere Schritte über %2$d s</string>
+    <string name="msg_scene_started_pending">„%1$s“ läuft – weitere Schritte folgen</string>
+    <string name="log_scene_cancelled">„%1$s“ abgebrochen – Ausstehendes verworfen (Geräte: %2$d)</string>
+    <string name="msg_scene_cancelled">„%1$s“ abgebrochen</string>
 </resources>

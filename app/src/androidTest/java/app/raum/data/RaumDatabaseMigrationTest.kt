@@ -10,6 +10,7 @@ import app.raum.data.database.MIGRATION_3_4
 import app.raum.data.database.MIGRATION_4_5
 import app.raum.data.database.MIGRATION_5_6
 import app.raum.data.database.MIGRATION_6_7
+import app.raum.data.database.MIGRATION_7_8
 import app.raum.data.database.RaumDatabase
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -120,6 +121,18 @@ class RaumDatabaseMigrationTest {
         helper.runMigrationsAndValidate(TEST_DB, 7, true, MIGRATION_6_7).use { db ->
             db.query("SELECT name, appliancesJson FROM scenes").use { c ->
                 assertTrue(c.moveToFirst()); assertEquals("Ich gehe", c.getString(0)); assertEquals("[]", c.getString(1))
+            }
+        }
+    }
+
+    @Test
+    fun migrate7To8AddsEmptyDelays() {
+        helper.createDatabase(TEST_DB, 7).use { db ->
+            db.execSQL("INSERT INTO scenes (id, name, icon, sortOrder, appliancesJson) VALUES ('s', 'Haus verlassen', 'night', 0, '[]')")
+        }
+        helper.runMigrationsAndValidate(TEST_DB, 8, true, MIGRATION_7_8).use { db ->
+            db.query("SELECT name, delaysJson FROM scenes").use { c ->
+                assertTrue(c.moveToFirst()); assertEquals("Haus verlassen", c.getString(0)); assertEquals("{}", c.getString(1))
             }
         }
     }

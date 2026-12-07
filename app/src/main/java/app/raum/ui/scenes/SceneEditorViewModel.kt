@@ -38,6 +38,8 @@ data class SceneEditorState(
     val entries: List<SceneEntry> = emptyList(),
     /** Haushaltsgeräte – je Gerät eine Aktion. */
     val appliances: List<ApplianceAction> = emptyList(),
+    /** Verzögerung je Gerät in Sekunden (Schlüssel wie [app.raum.domain.models.Scene.delays]). */
+    val delays: Map<String, Int> = emptyMap(),
     val dirty: Boolean = false,
     val showErrors: Boolean = false,
     val busy: Boolean = false,
@@ -88,6 +90,7 @@ class SceneEditorViewModel(
                     icon = scene.icon,
                     entries = entriesFrom(scene),
                     appliances = scene.appliances,
+                    delays = scene.delays,
                 )
             }
         }
@@ -132,6 +135,12 @@ class SceneEditorViewModel(
         viewModelScope.launch { bridge?.loadPrograms(id) }
     }
 
+    /** Verzögerung für ein Gerät bzw. mehrere (Schlüssel: Geräte-ID als Text oder Haushaltsgerät-ID); 0 = sofort. */
+    fun setDelay(keys: Collection<String>, seconds: Int) = edit { s ->
+        val v = seconds.coerceIn(0, Scene.MAX_DELAY_SECONDS)
+        s.copy(delays = if (v == 0) s.delays - keys.toSet() else s.delays + keys.associateWith { v })
+    }
+
     fun removeEntry(deviceId: UUID) = edit { s -> s.copy(entries = s.entries.filterNot { it.deviceId == deviceId }) }
 
     fun updateTarget(deviceId: UUID, target: DeviceTarget) = edit { s ->
@@ -156,7 +165,8 @@ class SceneEditorViewModel(
             icon = s.icon,
             actions = s.entries.flatMap { e -> SceneTargets.toCommands(e.target).map { SceneAction(e.deviceId, it) } },
             appliances = s.appliances,
-        )
+            delays = s.delays,
+        ).let { it.copy(delays = it.cleanDelays()) }
     }
 
     /** Führt den aktuellen Entwurf aus, ohne zu speichern. */
@@ -164,7 +174,8 @@ class SceneEditorViewModel(
         if (state.value.isEmpty || state.value.busy) return
         viewModelScope.launch {
             _state.update { it.copy(busy = true) }
-            try { sceneRunner.run(draft().copy(name = state.value.name.ifBlank { strings.get(R.string.draft) })) }
+            // Ausprobieren zeigt die Zielzustände – ohne Wartezeiten
+            try { sceneRunner.run(draft().copy(name = state.value.name.ifBlank { strings.get(R.string.draft) }, delays = emptyMap())) }
             finally { _state.update { it.copy(busy = false) } }
         }
     }

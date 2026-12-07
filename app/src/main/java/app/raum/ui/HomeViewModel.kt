@@ -136,6 +136,12 @@ class HomeViewModel(
 
     val messageFlow = messages.messages
 
+    /** Szenen mit noch ausstehenden, verzögerten Schritten (Countdown auf der Karte und unten auf jeder Seite). */
+    val pendingScenes = sceneRunner.pending
+
+    fun cancelScene(sceneId: UUID) = sceneRunner.cancel(sceneId)
+    fun runSceneNow(sceneId: UUID) = sceneRunner.runNow(sceneId)
+
     fun send(device: Device, command: DeviceCommand) {
         viewModelScope.launch { deviceService.send(device, command) }
     }
@@ -172,6 +178,7 @@ class HomeViewModel(
     }
 
     fun deleteScene(scene: Scene) = viewModelScope.launch {
+        sceneRunner.cancel(scene.id, notify = false)
         repository.deleteScene(scene.id)
         messages.info(strings.get(R.string.msg_deleted, scene.name))
     }

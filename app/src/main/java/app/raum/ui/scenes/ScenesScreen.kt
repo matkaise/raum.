@@ -73,6 +73,9 @@ fun ScenesScreen(
     onDuplicateScene: (Scene) -> Unit,
     onDeleteScene: (Scene) -> Unit,
     onOpenProposals: () -> Unit = {},
+    pending: Map<java.util.UUID, app.raum.domain.usecases.PendingScene> = emptyMap(),
+    onCancelScene: (java.util.UUID) -> Unit = {},
+    onRunSceneNow: (java.util.UUID) -> Unit = {},
 ) {
     val g = LocalGlass.current
     var deleting by remember { mutableStateOf<Scene?>(null) }
@@ -104,6 +107,10 @@ fun ScenesScreen(
         FixedGrid(state.scenes + listOf<Scene?>(null), columns = 4) { scene, mod ->
             if (scene == null) {
                 NewSceneCard(mod) { onEditScene(null) }
+                return@FixedGrid
+            }
+            pending[scene.id]?.let { p ->
+                PendingSceneCard(p, byId, onCancel = { onCancelScene(scene.id) }, onNow = { onRunSceneNow(scene.id) }, modifier = mod)
                 return@FixedGrid
             }
             SceneMoodCard(
@@ -156,9 +163,13 @@ fun ScenesScreen(
 
 /** „3 Lichter · 1 Store“ – was die Szene schaltet, nach Gerätetyp. */
 @Composable
-fun sceneMix(scene: Scene, byId: Map<java.util.UUID, Device>): String {
-    val devices = scene.actions.map { it.deviceId }.distinct().mapNotNull { byId[it] }
-    if (devices.isEmpty() && scene.appliances.isEmpty()) return stringResource(R.string.no_devices)
+fun sceneMix(scene: Scene, byId: Map<java.util.UUID, Device>): String =
+    deviceMix(scene.actions.map { it.deviceId }.distinct().mapNotNull { byId[it] }, scene.appliances.size)
+
+/** „3 Lichter · 1 Store · 2 Haushaltsgeräte“ für eine Auswahl von Geräten. */
+@Composable
+fun deviceMix(devices: List<Device>, applianceCount: Int): String {
+    if (devices.isEmpty() && applianceCount == 0) return stringResource(R.string.no_devices)
     val counts = devices.groupingBy { it.category }.eachCount()
     val parts = listOfNotNull(
         counts[DeviceCategory.LIGHT]?.let { pluralStringResource(R.plurals.scene_mix_lights, it, it) },
@@ -167,7 +178,7 @@ fun sceneMix(scene: Scene, byId: Map<java.util.UUID, Device>): String {
         counts[DeviceCategory.SWITCH]?.let { pluralStringResource(R.plurals.scene_mix_switches, it, it) },
     )
     val rest = devices.size - listOf(DeviceCategory.LIGHT, DeviceCategory.COVER, DeviceCategory.CLIMATE, DeviceCategory.SWITCH).sumOf { counts[it] ?: 0 }
-    val appliances = scene.appliances.size.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.scene_mix_appliances, it, it) }
+    val appliances = applianceCount.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.scene_mix_appliances, it, it) }
     return (parts + listOfNotNull(if (rest > 0) pluralStringResource(R.plurals.devices_count, rest, rest) else null, appliances)).joinToString(" · ")
 }
 
