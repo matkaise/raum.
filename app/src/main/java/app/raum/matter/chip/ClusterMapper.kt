@@ -20,6 +20,7 @@ import app.raum.domain.models.TemperatureSensorCapability
 import app.raum.domain.models.ThermostatCapability
 import app.raum.domain.models.ThermostatMode
 import app.raum.domain.models.UnknownCapability
+import app.raum.matter.bridge.ColorMath
 import app.raum.matter.controller.AdminFabric
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
@@ -222,16 +223,25 @@ object ClusterMapper {
         val caps = n[ep, Cluster.COLOR_CONTROL, Attr.COLOR_CAPABILITIES] as? Long ?: 0L
         val hasCt = caps and 0x10L != 0L && n.has(ep, Cluster.COLOR_CONTROL, Attr.COLOR_TEMPERATURE_MIREDS)
         val hasHs = caps and 0x01L != 0L
+        val x = n[ep, Cluster.COLOR_CONTROL, Attr.CURRENT_X] as? Long
+        val y = n[ep, Cluster.COLOR_CONTROL, Attr.CURRENT_Y] as? Long
+        val hasXy = caps and 0x08L != 0L && x != null && y != null
+        val colorMode = n[ep, Cluster.COLOR_CONTROL, Attr.COLOR_MODE] as? Long
         val mireds = n[ep, Cluster.COLOR_CONTROL, Attr.COLOR_TEMPERATURE_MIREDS] as? Long
         val minM = n[ep, Cluster.COLOR_CONTROL, Attr.COLOR_TEMP_MIN_MIREDS] as? Long
         val maxM = n[ep, Cluster.COLOR_CONTROL, Attr.COLOR_TEMP_MAX_MIREDS] as? Long
-        val rgb = if (hasHs) hsvToRgb(
-            (n[ep, Cluster.COLOR_CONTROL, Attr.CURRENT_HUE] as? Long ?: 0L) * 360.0 / 254,
-            (n[ep, Cluster.COLOR_CONTROL, Attr.CURRENT_SATURATION] as? Long ?: 0L) / 254.0,
-        ) else null
+        // Im xy-Modus (z. B. von einer anderen App gesetzt) sind Hue/Sättigung veraltet – dann zählt der Farbort
+        val rgb = when {
+            hasXy && (colorMode == 1L || !hasHs) -> ColorMath.xyToRgb(x!!.toInt(), y!!.toInt())
+            hasHs -> hsvToRgb(
+                (n[ep, Cluster.COLOR_CONTROL, Attr.CURRENT_HUE] as? Long ?: 0L) * 360.0 / 254,
+                (n[ep, Cluster.COLOR_CONTROL, Attr.CURRENT_SATURATION] as? Long ?: 0L) / 254.0,
+            )
+            else -> null
+        }
         val mode = when {
-            !hasCt && !hasHs -> null
-            (n[ep, Cluster.COLOR_CONTROL, Attr.COLOR_MODE] as? Long) == 2L || !hasHs -> LightColorMode.TEMPERATURE
+            !hasCt && rgb == null -> null
+            colorMode == 2L || rgb == null -> LightColorMode.TEMPERATURE
             else -> LightColorMode.COLOR
         }
         return LightCapability(
@@ -367,10 +377,25 @@ object ClusterMapper {
                     TlvWriter().startStructure().uint(0, mireds).uint(1, TRANSITION).uint(2, EXECUTE_IF_OFF).uint(3, EXECUTE_IF_OFF).endContainer().bytes()))
             }
             is DeviceCommand.SetColor -> {
-                val ep = lightEp?.takeIf { ((n[it, Cluster.COLOR_CONTROL, Attr.COLOR_CAPABILITIES] as? Long ?: 0L) and 1L) != 0L } ?: return null
-                val (h, s) = rgbToHueSat(cmd.color)
-                withTurnOn(n, ep, MatterAction.Invoke(ep, Cluster.COLOR_CONTROL, Cmd.MOVE_TO_HUE_AND_SATURATION,
-                    TlvWriter().startStructure().uint(0, h).uint(1, s).uint(2, TRANSITION).uint(3, EXECUTE_IF_OFF).uint(4, EXECUTE_IF_OFF).endContainer().bytes()))
+                val ep = lightEp ?: return null
+                val caps = n[ep, Cluster.COLOR_CONTROL, Attr.COLOR_CAPABILITIES] as? Long ?: 0L
+                val invoke = when {
+                    // xy bevorzugt: ein Farbort ist geräteunabhängig, die Leuchte trifft ihn in ihrem Farbraum genau.
+                    // Hue/Sättigung beziehen sich dagegen auf den Farbraum der Leuchte – gemessen an einer echten
+                    // Leuchte wurde aus Orange (sRGB 255, 167, 89) fast Rot.
+                    caps and 0x08L != 0L -> {
+                        val (x, y) = ColorMath.rgbToXy(cmd.color)
+                        MatterAction.Invoke(ep, Cluster.COLOR_CONTROL, Cmd.MOVE_TO_COLOR,
+                            TlvWriter().startStructure().uint(0, x.toLong()).uint(1, y.toLong()).uint(2, TRANSITION).uint(3, EXECUTE_IF_OFF).uint(4, EXECUTE_IF_OFF).endContainer().bytes())
+                    }
+                    caps and 0x01L != 0L -> {
+                        val (h, s) = rgbToHueSat(cmd.color)
+                        MatterAction.Invoke(ep, Cluster.COLOR_CONTROL, Cmd.MOVE_TO_HUE_AND_SATURATION,
+                            TlvWriter().startStructure().uint(0, h).uint(1, s).uint(2, TRANSITION).uint(3, EXECUTE_IF_OFF).uint(4, EXECUTE_IF_OFF).endContainer().bytes())
+                    }
+                    else -> return null
+                }
+                withTurnOn(n, ep, invoke)
             }
             is DeviceCommand.SetTargetTemperature -> {
                 val ep = n.endpointsWith(Cluster.THERMOSTAT).firstOrNull() ?: return null
@@ -404,21 +429,30 @@ object ClusterMapper {
 
     // --- Farben -------------------------------------------------------------------------------
 
+    /*
+     * Matter-Farbton/-Sättigung beschreiben das Licht der Leuchte: Sie mischt ihre Kanäle linear, Sättigung 0,6 heißt
+     * also 40 % weißer Anteil im Licht. raum. speichert und zeigt Farben als sRGB, und sRGB-Werte sind gammakodiert –
+     * (255, 102, 102) sieht auf dem Bildschirm kräftig aus, enthält aber nur 13 % Weiß. Deshalb wird vor dem Umrechnen
+     * linearisiert (und zurück wieder kodiert); sonst leuchten die Lampen deutlich blasser als die gewählte Farbe.
+     */
+
+    /** (Farbton in Grad, Sättigung 0–1) der Leuchte → sRGB, hellster Kanal = 255. */
     internal fun hsvToRgb(hue: Double, sat: Double): RgbColor {
-        val c = sat
-        val x = c * (1 - kotlin.math.abs((hue / 60) % 2 - 1))
+        val c = sat.coerceIn(0.0, 1.0)
+        val h = ((hue % 360) + 360) % 360
+        val x = c * (1 - kotlin.math.abs((h / 60) % 2 - 1))
         val m = 1 - c
-        val (r, g, b) = when ((hue / 60).toInt() % 6) {
+        val (r, g, b) = when ((h / 60).toInt() % 6) {
             0 -> Triple(c, x, 0.0); 1 -> Triple(x, c, 0.0); 2 -> Triple(0.0, c, x)
             3 -> Triple(0.0, x, c); 4 -> Triple(x, 0.0, c); else -> Triple(c, 0.0, x)
         }
-        fun to8(v: Double) = ((v + m) * 255).roundToInt().coerceIn(0, 255)
+        fun to8(v: Double) = (ColorMath.toSrgb(v + m) * 255).roundToInt().coerceIn(0, 255)
         return RgbColor(to8(r), to8(g), to8(b))
     }
 
-    /** RGB → (Hue, Sättigung) in Matter-Einheiten 0–254; Helligkeit regelt LevelControl. */
+    /** sRGB → (Hue, Sättigung) in Matter-Einheiten 0–254, aus den linearen Lichtanteilen; Helligkeit regelt LevelControl. */
     internal fun rgbToHueSat(c: RgbColor): Pair<Long, Long> {
-        val r = c.red / 255.0; val g = c.green / 255.0; val b = c.blue / 255.0
+        val r = ColorMath.toLinear(c.red / 255.0); val g = ColorMath.toLinear(c.green / 255.0); val b = ColorMath.toLinear(c.blue / 255.0)
         val max = maxOf(r, g, b); val min = minOf(r, g, b); val d = max - min
         val hue = when {
             d == 0.0 -> 0.0
@@ -427,6 +461,7 @@ object ClusterMapper {
             else -> 60 * ((r - g) / d + 4)
         }.let { if (it < 0) it + 360 else it }
         val sat = if (max == 0.0) 0.0 else d / max
-        return (hue * 254 / 360).roundToLong().coerceIn(0, 254) to (sat * 254).roundToLong().coerceIn(0, 254)
+        // 360° = 0° (Rot) – nicht als 254 senden, das wäre derselbe Farbton am anderen Ende
+        return ((hue * 254 / 360).roundToLong() % 254) to (sat * 254).roundToLong().coerceIn(0, 254)
     }
 }

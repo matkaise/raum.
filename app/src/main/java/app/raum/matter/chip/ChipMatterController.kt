@@ -730,6 +730,7 @@ class ChipMatterController(
                 }
             }
         }
+        logColorReport(nodeId, update)
         nodeData[nodeId] = (nodeData[nodeId] ?: NodeData(emptyMap())).merge(update)
         online[nodeId] = OnlineState.ONLINE
         lastSeen[nodeId] = clock.instant()
@@ -803,12 +804,31 @@ class ChipMatterController(
         }?.getOrNull()
     }
 
+    /** Gesendete Farbbefehle mit Rohwerten (Hue/Sat 0–254, xy /65536, Mireds) – zum Abgleich mit der Leuchte. */
+    private fun logColor(node: ULong, cmd: DeviceCommand, actions: List<MatterAction>) {
+        val color = actions.filterIsInstance<MatterAction.Invoke>().filter { it.cluster == Cluster.COLOR_CONTROL }
+        if (color.isEmpty()) return
+        Log.i(TAG, "Farbe 0x%X: %s → %s".format(node.toLong(), cmd, color.joinToString { a ->
+            val f = (runCatching { TlvReader.read(a.fields) }.getOrNull() as? TlvStruct)?.fields
+            "ep%d cmd 0x%02X %s".format(a.endpoint, a.command, f)
+        }))
+    }
+
+    /** Gemeldete ColorControl-Werte (ColorMode 0 = Hue/Sat, 1 = xy, 2 = Farbtemperatur). */
+    private fun logColorReport(node: ULong, update: Map<AttrPath, Any?>) {
+        val color = update.filterKeys { it.cluster == Cluster.COLOR_CONTROL && (it.attribute < 0x4000L || it.attribute == Attr.COLOR_CAPABILITIES) }
+        if (color.isEmpty()) return
+        Log.i(TAG, "Farbbericht 0x%X: %s".format(node.toLong(), color.entries.sortedBy { it.key.endpoint * 0x10000L + it.key.attribute }
+            .joinToString { (p, v) -> "ep%d/0x%04X=%s".format(p.endpoint, p.attribute, v) }))
+    }
+
     override suspend fun execute(command: MatterCommand): CommandResult {
         val node = command.nodeId
         val data = nodeData[node] ?: return CommandResult.Failure(CommandFailure.OFFLINE, "no data yet")
         val actions = ClusterMapper.actions(command.command, data, command.endpointId, primaries.resolve(node, data))
             ?: return CommandResult.Failure(CommandFailure.UNSUPPORTED, "command not supported")
         if (command.command is DeviceCommand.SetCoverTilt) awaitCoverStill(node)
+        logColor(node, command.command, actions)
         return withDevice(node) { ptr ->
             for (a in actions) {
                 val r = when (a) {

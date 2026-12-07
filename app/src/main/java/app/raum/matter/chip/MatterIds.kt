@@ -42,6 +42,8 @@ object Attr {
     // Color Control
     const val CURRENT_HUE = 0x0000L
     const val CURRENT_SATURATION = 0x0001L
+    const val CURRENT_X = 0x0003L
+    const val CURRENT_Y = 0x0004L
     const val COLOR_TEMPERATURE_MIREDS = 0x0007L
     const val COLOR_MODE = 0x0008L
     const val COLOR_CAPABILITIES = 0x400AL
@@ -83,6 +85,7 @@ object Cmd {
     const val ON = 0x01L
     const val MOVE_TO_LEVEL_WITH_ON_OFF = 0x04L
     const val MOVE_TO_HUE_AND_SATURATION = 0x06L
+    const val MOVE_TO_COLOR = 0x07L
     const val MOVE_TO_COLOR_TEMPERATURE = 0x0AL
     const val COVER_UP_OR_OPEN = 0x00L
     const val COVER_DOWN_OR_CLOSE = 0x01L

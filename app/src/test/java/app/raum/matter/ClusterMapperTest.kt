@@ -253,6 +253,114 @@ class ClusterMapperTest {
         }
     }
 
+    private fun sentHueSat(c: RgbColor, n: NodeData = colorLight(0x11L)): Pair<Long, Long> {   // Hue/Sat + Farbtemperatur, kein xy
+        val a = ClusterMapper.actions(DeviceCommand.SetColor(c), n)!!.single() as MatterAction.Invoke
+        assertEquals(Cmd.MOVE_TO_HUE_AND_SATURATION, a.command)
+        val f = TlvReader.read(a.fields) as TlvStruct
+        return (f[0] as Long) to (f[1] as Long)
+    }
+
+    private fun colorLight(caps: Long = 0x1FL, vararg extra: Pair<Triple<Int, Long, Long>, Any?>) = node(
+        at(1, Cluster.DESCRIPTOR, Attr.DEVICE_TYPE_LIST) to types(DeviceType.EXTENDED_COLOR_LIGHT),
+        at(1, Cluster.ON_OFF, Attr.VALUE) to true,
+        at(1, Cluster.LEVEL_CONTROL, Attr.VALUE) to 254L,
+        at(1, Cluster.COLOR_CONTROL, Attr.COLOR_CAPABILITIES) to caps,
+        at(1, Cluster.COLOR_CONTROL, Attr.COLOR_TEMPERATURE_MIREDS) to 370L,
+        at(1, Cluster.COLOR_CONTROL, Attr.COLOR_TEMP_MIN_MIREDS) to 153L,
+        at(1, Cluster.COLOR_CONTROL, Attr.COLOR_TEMP_MAX_MIREDS) to 500L,
+        *extra,
+    )
+
+    @Test fun `Farbe - Sättigung aus linearem Licht, nicht aus gammakodiertem sRGB`() {
+        // (255, 102, 102) ist auf dem Bildschirm ein kräftiges Rot: linear nur 13 % Weiß, also Sättigung ≈ 87 %.
+        // Früher gingen 60 % (152) raus – die Leuchte mischte 40 % Weiß dazu und wirkte blass.
+        val (h, s) = sentHueSat(RgbColor(255, 102, 102))
+        assertEquals(0L, h)
+        assertTrue("Sättigung $s", s in 216L..226L)
+        // Pastellvorgabe bleibt Pastell, aber nicht blasser als gezeigt: (255, 230, 120) → linear ≈ 81 %
+        assertTrue(sentHueSat(RgbColor(255, 230, 120)).second in 200L..212L)
+        // Weiß bleibt Weiß
+        assertEquals(0L, sentHueSat(RgbColor(255, 255, 255)).second)
+    }
+
+    @Test fun `Farbe - Grundfarben auf Matter-Skala 0–254`() {
+        assertEquals(0L to 254L, sentHueSat(RgbColor(255, 0, 0)))
+        assertEquals(85L to 254L, sentHueSat(RgbColor(0, 255, 0)))     // 120° · 254 / 360 = 84,7
+        assertEquals(169L to 254L, sentHueSat(RgbColor(0, 0, 255)))    // 240° → 169,3
+        // Helligkeit gehört zu LevelControl: dunkles Rot ist trotzdem voll gesättigt
+        assertEquals(0L to 254L, sentHueSat(RgbColor(128, 0, 0)))
+        // knapp unter 360° ist Rot – 0, nicht 254 (Wertebereich endet bei 254)
+        assertEquals(0L, sentHueSat(RgbColor(255, 0, 1)).first)
+    }
+
+    @Test fun `Farbe - Farbton aus linearem Licht`() {
+        // Orange (255, 170, 90): Grün-Anteil im Licht 40 % von Rot → 20° (gammakodiert wären es 29°, gelblicher)
+        val (h, _) = sentHueSat(RgbColor(255, 170, 90))
+        assertEquals(20.0, h * 360.0 / 254, 1.5)
+    }
+
+    @Test fun `Farbe - gemeldete Hue-Sättigung wird wieder zur gleichen Bildschirmfarbe`() {
+        // Sättigung 50 % = halb Weiß im Licht → sRGB (255, 188, 188)
+        val l = ClusterMapper.capabilities(colorLight(0x1FL,
+            at(1, Cluster.COLOR_CONTROL, Attr.COLOR_MODE) to 0L,
+            at(1, Cluster.COLOR_CONTROL, Attr.CURRENT_HUE) to 0L,
+            at(1, Cluster.COLOR_CONTROL, Attr.CURRENT_SATURATION) to 127L,
+        )).find<LightCapability>()!!
+        assertEquals(RgbColor(255, 188, 188), l.rgbColor)
+        assertEquals(LightColorMode.COLOR, l.colorMode)
+        // Hin und zurück: Vorgaben aus der Farbauswahl kommen bis auf Rundung unverändert an
+        listOf(RgbColor(255, 170, 90), RgbColor(255, 90, 170), RgbColor(120, 80, 255), RgbColor(60, 200, 170), RgbColor(255, 230, 120)).forEach { c ->
+            val (h, s) = ClusterMapper.rgbToHueSat(c)
+            val back = ClusterMapper.hsvToRgb(h * 360.0 / 254, s / 254.0)
+            val scale = 255.0 / maxOf(c.red, c.green, c.blue)
+            assertTrue("$c → $back", abs(back.red - c.red * scale) <= 4 && abs(back.green - c.green * scale) <= 4 && abs(back.blue - c.blue * scale) <= 4)
+        }
+    }
+
+    @Test fun `Farbe - Leuchte mit xy bekommt den genauen Farbort per MoveToColor`() {
+        // 0x1F: Hue/Sat und xy – xy hat Vorrang; 0x18: nur xy (Extended Color Light muss Hue/Sat nicht können)
+        for (caps in listOf(0x1FL, 0x18L)) {
+            val n = colorLight(caps,
+                at(1, Cluster.COLOR_CONTROL, Attr.COLOR_MODE) to 1L,
+                at(1, Cluster.COLOR_CONTROL, Attr.CURRENT_X) to 41_943L,   // sRGB-Rot 0,64 / 0,33
+                at(1, Cluster.COLOR_CONTROL, Attr.CURRENT_Y) to 21_627L,
+            )
+            val a = ClusterMapper.actions(DeviceCommand.SetColor(RgbColor(255, 0, 0)), n)!!.single() as MatterAction.Invoke
+            assertEquals(Cmd.MOVE_TO_COLOR, a.command)
+            val f = TlvReader.read(a.fields) as TlvStruct
+            assertEquals(0.64, (f[0] as Long) / 65536.0, 0.002)
+            assertEquals(0.33, (f[1] as Long) / 65536.0, 0.002)
+            assertEquals(1L, f[3]); assertEquals(1L, f[4])                // ExecuteIfOff
+            val l = ClusterMapper.capabilities(n).find<LightCapability>()!!
+            assertEquals(LightColorMode.COLOR, l.colorMode)
+            assertEquals(RgbColor(255, 0, 0), l.rgbColor)
+        }
+        // Orange vom Bildschirm landet als derselbe Farbort an der Leuchte (früher über Hue/Sat fast Rot)
+        val orange = RgbColor(255, 167, 89)
+        val a = ClusterMapper.actions(DeviceCommand.SetColor(orange), colorLight())!!.single() as MatterAction.Invoke
+        val f = TlvReader.read(a.fields) as TlvStruct
+        assertEquals(0.464, (f[0] as Long) / 65536.0, 0.003)
+        assertEquals(0.405, (f[1] as Long) / 65536.0, 0.003)
+        // gemeldet zurück: gleiche Bildschirmfarbe bis auf Rundung
+        val back = ClusterMapper.capabilities(colorLight(0x1FL,
+            at(1, Cluster.COLOR_CONTROL, Attr.COLOR_MODE) to 1L,
+            at(1, Cluster.COLOR_CONTROL, Attr.CURRENT_X) to f[0], at(1, Cluster.COLOR_CONTROL, Attr.CURRENT_Y) to f[1],
+        )).find<LightCapability>()!!.rgbColor!!
+        assertTrue("$back", abs(back.red - 255) <= 2 && abs(back.green - 167) <= 2 && abs(back.blue - 89) <= 2)
+    }
+
+    @Test fun `Farbe - im xy-Modus zählt der Farbort statt veralteter Hue-Sättigung`() {
+        val l = ClusterMapper.capabilities(colorLight(0x1FL,
+            at(1, Cluster.COLOR_CONTROL, Attr.COLOR_MODE) to 1L,
+            at(1, Cluster.COLOR_CONTROL, Attr.CURRENT_HUE) to 85L,          // altes Grün
+            at(1, Cluster.COLOR_CONTROL, Attr.CURRENT_SATURATION) to 254L,
+            at(1, Cluster.COLOR_CONTROL, Attr.CURRENT_X) to 9_830L,        // sRGB-Blau 0,15 / 0,06
+            at(1, Cluster.COLOR_CONTROL, Attr.CURRENT_Y) to 3_932L,
+        )).find<LightCapability>()!!
+        val c = l.rgbColor!!
+        assertTrue("$c", c.blue == 255 && c.red < 10 && c.green < 10)
+    }
+
     @Test fun `Verbindungsart und Thread-Diagnose`() {
         val thread = node(
             Triple(0, Cluster.NETWORK_COMMISSIONING, Attr.FEATURE_MAP) to 0x2L,

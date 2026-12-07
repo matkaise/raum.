@@ -150,7 +150,11 @@ class BridgeMappingTest {
             assertTrue("$c → $back", kotlin.math.abs(back.red - c.red) <= 3 && kotlin.math.abs(back.green - c.green) <= 3 && kotlin.math.abs(back.blue - c.blue) <= 3)
             val (h, s) = app.raum.matter.chip.ClusterMapper.rgbToHueSat(c)
             val hs = BridgeMapping.hueSatToRgb(h.toInt(), s.toInt())
-            assertTrue("$c ↔ $hs", kotlin.math.abs(hs.red - c.red) <= 4 && kotlin.math.abs(hs.green - c.green) <= 4 && kotlin.math.abs(hs.blue - c.blue) <= 4)
+            // Hue-Raster 1,4°: Abweichung im Licht klein; sRGB-Werte nahe 0 vergrößert die Gammakurve, daher linear vergleichen
+            fun lin(v: Int) = ColorMath.toLinear(v / 255.0)
+            assertTrue("$c ↔ $hs", kotlin.math.abs(lin(hs.red) - lin(c.red)) <= 0.015 && kotlin.math.abs(lin(hs.green) - lin(c.green)) <= 0.015 && kotlin.math.abs(lin(hs.blue) - lin(c.blue)) <= 0.015)
+            // stabil: Matter-Werte über RGB hin und zurück bleiben gleich
+            assertEquals(h to s, app.raum.matter.chip.ClusterMapper.rgbToHueSat(hs))
         }
         val (wx, wy) = ColorMath.rgbToXy(RgbColor(255, 255, 255))
         assertEquals(0.3127, wx / 65536.0, 0.002)             // Weißpunkt D65

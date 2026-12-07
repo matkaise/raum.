@@ -14,9 +14,14 @@ object ColorMath {
     private const val WHITE_X = 0.3127
     private const val WHITE_Y = 0.3290
 
+    /** sRGB-Kanal (0–1, wie gespeichert/angezeigt) → lineare Lichtmenge (0–1). */
+    fun toLinear(v: Double): Double = if (v <= 0.04045) v / 12.92 else ((v + 0.055) / 1.055).pow(2.4)
+
+    /** Lineare Lichtmenge (0–1) → sRGB-Kanal (0–1). */
+    fun toSrgb(v: Double): Double = if (v <= 0.0031308) 12.92 * v else 1.055 * v.pow(1 / 2.4) - 0.055
+
     fun rgbToXy(c: RgbColor): Pair<Int, Int> {
-        fun lin(v: Int): Double = (v / 255.0).let { if (it <= 0.04045) it / 12.92 else ((it + 0.055) / 1.055).pow(2.4) }
-        val r = lin(c.red); val g = lin(c.green); val b = lin(c.blue)
+        val r = toLinear(c.red / 255.0); val g = toLinear(c.green / 255.0); val b = toLinear(c.blue / 255.0)
         val x = 0.4124 * r + 0.3576 * g + 0.1805 * b
         val y = 0.2126 * r + 0.7152 * g + 0.0722 * b
         val z = 0.0193 * r + 0.1192 * g + 0.9505 * b
@@ -36,11 +41,7 @@ object ColorMath {
         val g = (-0.9689 * bigX + 1.8758 + 0.0415 * bigZ).coerceAtLeast(0.0)
         val b = (0.0557 * bigX - 0.2040 + 1.0570 * bigZ).coerceAtLeast(0.0)
         val max = maxOf(r, g, b).takeIf { it > 0 } ?: return RgbColor(255, 255, 255)
-        fun enc(v: Double): Int {
-            val n = v / max
-            val s = if (n <= 0.0031308) 12.92 * n else 1.055 * n.pow(1 / 2.4) - 0.055
-            return (s * 255).roundToInt().coerceIn(0, 255)
-        }
+        fun enc(v: Double): Int = (toSrgb(v / max) * 255).roundToInt().coerceIn(0, 255)
         return RgbColor(enc(r), enc(g), enc(b))
     }
 
