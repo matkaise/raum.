@@ -285,7 +285,7 @@ class SettingsStore(context: Context) : app.raum.data.weather.WeatherPrefs, app.
         const val KEY_SLEEP_ACTION = "display_sleep_action"
         const val KEY_PROX_WAKE = "display_proximity_wake"
         const val KEY_PROX_DWELL = "display_proximity_dwell_ms"
-        const val KEY_PROX_RESTING = "display_proximity_resting_near"
+        const val KEY_PROX_RESTING = "display_proximity_resting_near_v2" // v1 lernte beim Bedienen falsch herum
         const val KEY_AUTO_BRIGHTNESS = "display_auto_brightness"
         const val KEY_MANUAL_BRIGHTNESS = "display_manual_brightness"
         const val KEY_MIN_BRIGHTNESS = "display_min_brightness"

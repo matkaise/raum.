@@ -165,7 +165,7 @@ class PlatformLogicTest {
     fun `sensor that rests on near learns its resting state and wakes on the opposite`() = runTest {
         // Rockchip-Panel an der Wand: in Ruhe dauerhaft „nah“, jemand davor → kurz „frei“
         val f = DisplayFixture(this, DisplaySettings(sleepAfterSeconds = 60, proximityDwellMs = 1000), initialNear = true)
-        advanceTimeBy(DisplayController.RESTING_MIN_OBSERVED_MS + 1_000); runCurrent()
+        advanceTimeBy(60_000 + DisplayController.RESTING_MIN_OBSERVED_MS + 1_000); runCurrent()
         assertEquals(listOf(true), f.learned)
         assertEquals(false, f.controller.currentNear.value)
         assertEquals(DisplayMode.SCREENSAVER, f.controller.mode.value)
@@ -212,6 +212,36 @@ class PlatformLogicTest {
         step(true, 5_000)
         assertEquals(DisplayMode.SCREENSAVER, f.controller.mode.value)
         assertEquals(listOf(true), f.learned)
+    }
+
+    @Test
+    fun `using the panel for minutes after a restart does not flip the resting state`() = runTest {
+        // Lampen einstellen: jemand steht minutenlang davor (Sensor „frei“), das Panel ist dabei aktiv
+        val f = DisplayFixture(this, DisplaySettings(sleepAfterSeconds = 30, proximityDwellMs = 1000), restingNear = true)
+        f.near.value = true; runCurrent()
+        f.near.value = false; runCurrent()
+        repeat(20) { advanceTimeBy(20_000); f.controller.userActivity(); runCurrent() }
+        assertTrue(f.learned.isEmpty())
+
+        // Weggehen, Panel schläft ein; Weggehen weckt nicht, wieder davor stehen schon
+        f.near.value = true; runCurrent()
+        advanceTimeBy(31_000); runCurrent()
+        assertEquals(DisplayMode.SCREENSAVER, f.controller.mode.value)
+        advanceTimeBy(5_000); runCurrent()
+        assertEquals(DisplayMode.SCREENSAVER, f.controller.mode.value)
+        f.near.value = false; runCurrent()
+        advanceTimeBy(1_001); runCurrent()
+        assertEquals(DisplayMode.ACTIVE, f.controller.mode.value)
+        assertTrue(f.learned.isEmpty())
+    }
+
+    @Test
+    fun `a wrong remembered resting state is corrected after ten minutes of sleep`() = runTest {
+        val f = DisplayFixture(this, DisplaySettings(sleepAfterSeconds = 30, proximityDwellMs = 1000), restingNear = false)
+        f.near.value = true; runCurrent()   // in Wahrheit Ruhe
+        advanceTimeBy(30_000 + DisplayController.RESTING_RELEARN_MS + 1_000); runCurrent()
+        assertEquals(listOf(true), f.learned)
+        assertEquals(false, f.controller.currentNear.value)
     }
 
     @Test

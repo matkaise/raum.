@@ -148,6 +148,7 @@ val appModule = module {
             canTurnOff = { screen.canTurnOff },
             restingNear = store.proximityResting,
             onRestingLearned = { store.proximityResting = it },
+            log = { android.util.Log.i("raum.sensors", it) },
         )
     }
     single { DisplayActuator(get(), get(), get(), get()) }

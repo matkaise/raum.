@@ -62,6 +62,8 @@ class DisplayController(
     restingNear: Boolean? = null,
     /** Meldet einen neu gelernten Ruhezustand, damit er einen Neustart übersteht. */
     private val onRestingLearned: (Boolean) -> Unit = {},
+    /** Diagnose (Logcat auf dem Gerät). */
+    private val log: (String) -> Unit = {},
 ) {
     private val _mode = MutableStateFlow(DisplayMode.ACTIVE)
     val mode: StateFlow<DisplayMode> = _mode.asStateFlow()
@@ -83,15 +85,16 @@ class DisplayController(
      * Rockchip-Panel meldet in Ruhe dauerhaft 0 („nah“) und springt nur auf 1, solange jemand davor ist.
      *
      * Gelernt in zwei Stufen: Der Sensor meldet beim Start keinen Anfangswert, das erste Ereignis ist also ein
-     * Wechsel *weg* von der Ruhe (vorläufig). Danach gilt der Zustand, in dem der Sensor insgesamt deutlich am
-     * meisten Zeit verbringt – das wird gespeichert und gilt nach einem Neustart sofort.
+     * Wechsel *weg* von der Ruhe (vorläufig). Danach gilt der Zustand, in dem der Sensor deutlich am meisten Zeit
+     * verbringt – gemessen NUR im Ruhezustand des Panels: Wer es benutzt, steht davor, und das darf nie als Ruhe
+     * zählen (sonst kippt es, wenn jemand eine Minute lang Lampen einstellt). Gespeichert, gilt nach einem Neustart.
      */
     @Volatile private var restingNear: Boolean? = restingNear
     private var restingConfirmed = restingNear != null
-    @Volatile private var nearSince = nowMs()
-    /** Bisher gemessene Zeit je Zustand (ohne die laufende Phase). */
+    /** Im Schlaf gemessene Zeit je Sensorzustand. */
     private var msNear = 0L
     private var msFar = 0L
+    private var lastLearnTick = nowMs()
 
     @Volatile private var lastActivity = nowMs()
     private var started = false
@@ -99,6 +102,7 @@ class DisplayController(
     fun start() {
         if (started) return
         started = true
+        log("Ruhezustand beim Start: ${restingNear?.let(::label) ?: "unbekannt"}")
         scope.launch { lux.collect { _lux.value = it } }
         scope.launch {
             proximityNear.collect { near ->
@@ -106,13 +110,10 @@ class DisplayController(
                 _near.value = near
                 if (near == null) { _presence.value = null; return@collect }
                 if (near == before) return@collect
-                val now = nowMs()
-                if (before == null) {
-                    if (restingNear == null) restingNear = !near
-                } else {
-                    if (before) msNear += now - nearSince else msFar += now - nearSince
+                if (before == null && restingNear == null) {
+                    restingNear = !near
+                    log("Ruhezustand vorläufig: ${label(!near)} (erstes Ereignis nach dem Start: ${label(near)})")
                 }
-                nearSince = now
                 val present = isPresence(near)
                 _presence.value = present
                 onProximityChange(present)
@@ -182,23 +183,30 @@ class DisplayController(
         if (abs(next - current) >= 0.005f || next == target) _brightness.value = next
     }
 
+    private fun label(near: Boolean) = if (near) "nah" else "frei"
+
     private fun learnResting() {
+        val now = nowMs()
+        val dt = now - lastLearnTick
+        lastLearnTick = now
         val n = _near.value ?: return
+        if (_mode.value == DisplayMode.ACTIVE) return
+        // Große Sprünge (Uhr nach dem Start gestellt) nicht mitzählen
+        if (dt in 1..MAX_LEARN_STEP_MS) { if (n) msNear += dt else msFar += dt }
         // Ältere Messungen allmählich vergessen, damit sich das Bild anpassen kann (Umhängen, anderes HAL)
         if (msNear + msFar > RESTING_WINDOW_MS) { msNear /= 2; msFar /= 2 }
-        val running = nowMs() - nearSince
-        val near = msNear + if (n) running else 0L
-        val far = msFar + if (!n) running else 0L
-        if (near + far < RESTING_MIN_OBSERVED_MS) return
+        val needed = if (restingConfirmed) RESTING_RELEARN_MS else RESTING_MIN_OBSERVED_MS
+        if (msNear + msFar < needed) return
         val candidate = when {
-            near >= far * RESTING_DOMINANCE -> true
-            far >= near * RESTING_DOMINANCE -> false
+            msNear >= msFar * RESTING_DOMINANCE -> true
+            msFar >= msNear * RESTING_DOMINANCE -> false
             else -> return
         }
         if (candidate == restingNear && restingConfirmed) return
         val changed = candidate != restingNear
         restingNear = candidate
         restingConfirmed = true
+        log("Ruhezustand gelernt: ${label(candidate)} (im Schlaf ${msNear / 1000} s nah, ${msFar / 1000} s frei)")
         if (changed) {
             _presence.value = n != candidate
             if (_presence.value != true) pendingWake?.cancel()
@@ -225,8 +233,11 @@ class DisplayController(
     }
 
     companion object {
-        /** Erst nach so viel beobachteter Zeit wird der Ruhezustand aus den Messungen bestimmt. */
+        /** Erst nach so viel im Schlaf beobachteter Zeit wird der Ruhezustand aus den Messungen bestimmt. */
         const val RESTING_MIN_OBSERVED_MS = 60_000L
+        /** Ein bereits gelernter Ruhezustand ändert sich erst nach so viel Schlafzeit. */
+        const val RESTING_RELEARN_MS = 10 * 60_000L
+        private const val MAX_LEARN_STEP_MS = 10_000L
         /** Ruhe ist der Zustand mit mindestens so viel mehr Zeit als der andere. */
         const val RESTING_DOMINANCE = 3L
         const val RESTING_WINDOW_MS = 6 * 3_600_000L
