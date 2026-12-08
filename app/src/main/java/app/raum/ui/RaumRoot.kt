@@ -9,20 +9,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.res.stringResource
-import app.raum.R
-import app.raum.ui.components.formatDegrees
 import app.raum.ui.overview.LocalSkyScene
 import app.raum.ui.overview.SkyBackdrop
 import app.raum.ui.theme.SkyContentTheme
-import app.raum.ui.overview.climateOf
 import app.raum.ui.overview.rememberSkyScene
 import app.raum.CoreStartup
 import app.raum.StartupStep
 import app.raum.data.preferences.SettingsStore
 import app.raum.platform.display.DisplayController
 import app.raum.platform.display.DisplayMode
-import app.raum.ui.appliance.ScreensaverOverlay
+import app.raum.ui.screensaver.ScreensaverOverlay
 import app.raum.ui.appliance.StartupOverlay
 import app.raum.ui.onboarding.OnboardingScreen
 import org.koin.compose.koinInject
@@ -63,14 +59,6 @@ fun RaumRoot(
         }
 
         val displayMode by display.mode.collectAsStateWithLifecycle()
-        val status = if (state != null) {
-            val indoor = climateOf(state, sky.outdoorSensorId).celsius
-            listOfNotNull(
-                sky.outdoorCelsius?.let { "${stringResource(R.string.hero_outdoor)} ${formatDegrees(it)}" },
-                indoor?.let { "${stringResource(R.string.hero_indoor)} ${formatDegrees(it)}" },
-                lightsStatus(state.lightsOn),
-            )
-        } else emptyList()
-        ScreensaverOverlay(visible = displayMode != DisplayMode.ACTIVE, status = status, sky = { SkyBackdrop(sky, animate = false) })
+ScreensaverOverlay(visible = displayMode != DisplayMode.ACTIVE, state = state, scene = sky)
     }
 }

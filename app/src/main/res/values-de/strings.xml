@@ -2199,4 +2199,5 @@
     <string name="msg_scene_started_pending">„%1$s“ läuft – weitere Schritte folgen</string>
     <string name="log_scene_cancelled">„%1$s“ abgebrochen – Ausstehendes verworfen (Geräte: %2$d)</string>
     <string name="msg_scene_cancelled">„%1$s“ abgebrochen</string>
+    <string name="screensaver_open">auf</string>
 </resources>

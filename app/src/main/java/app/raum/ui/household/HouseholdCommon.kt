@@ -182,6 +182,8 @@ data class ApplianceSummary(
     val offline: Boolean = false,
     /** Arbeitet, ohne einen Fortschritt zu kennen (Roboter): kreisender Bogen statt leerem Ring */
     val spinning: Boolean = false,
+    /** Restzeit des laufenden Programms, soweit das Gerät sie meldet */
+    val remainingSeconds: Long? = null,
 ) {
     /** Läuft gerade wirklich (nicht nur geplant) */
     val running: Boolean get() = live && !delayed
@@ -245,7 +247,7 @@ fun summarize(a: HcAppliance, service: HomeConnectService?, now: Instant): Appli
                     progress, accent, true, false, op == OperationState.ACTION_REQUIRED,
                 )
             }
-            s.copy(paused = paused)
+            s.copy(paused = paused, remainingSeconds = remaining)
         }
         OperationState.FINISHED -> ApplianceSummary(
             stringResource(R.string.hc_status_finished),

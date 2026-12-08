@@ -2200,4 +2200,5 @@
     <string name="msg_scene_started_pending">“%1$s” is running – more steps follow</string>
     <string name="log_scene_cancelled">“%1$s” cancelled – pending steps dropped (%2$d devices)</string>
     <string name="msg_scene_cancelled">“%1$s” cancelled</string>
+    <string name="screensaver_open">open</string>
 </resources>

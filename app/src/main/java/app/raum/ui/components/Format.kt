@@ -52,7 +52,10 @@ fun formatTemperature(celsius: Double, compact: Boolean = true): String =
 fun formatDegrees(celsius: Double, decimals: Boolean = true): String {
     val unit = LocalTemperatureUnit.current
     val v = Units.toDisplay(celsius, unit)
-    return String.format(currentLocale(), if (decimals && unit != TemperatureUnit.FAHRENHEIT) "%.1f°" else "%.0f°", v)
+    val oneDecimal = decimals && unit != TemperatureUnit.FAHRENHEIT
+    // Erst runden, dann formatieren: sonst wird aus −0,3° gerundet „-0°“
+    val rounded = if (oneDecimal) Math.round(v * 10) / 10.0 else Math.round(v).toDouble()
+    return String.format(currentLocale(), if (oneDecimal) "%.1f°" else "%.0f°", if (rounded == 0.0) 0.0 else rounded)
 }
 
 @Composable
