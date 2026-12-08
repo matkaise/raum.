@@ -68,6 +68,14 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
+        // Fürs Panel im Alltag: wie release (R8, nicht debuggbar – Compose etwa 3× schneller als Debug), aber mit dem
+        // Debug-Schlüssel signiert. So lässt es sich über einen Debug-Build installieren (und umgekehrt), ohne die
+        // Daten zu verlieren. ./gradlew installPanel
+        create("panel") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("release")
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
