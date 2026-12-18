@@ -31,16 +31,21 @@ fun ActiveRow(
     homeConnectService: HomeConnectService,
     grohe: GroheState,
     mova: app.raum.mova.MovaState,
+    energy: app.raum.energy.EnergyState,
     onOpenMusic: (String) -> Unit,
     onOpenAppliance: (String) -> Unit,
+    onOpenEnergy: () -> Unit,
 ) {
     val music = rememberActiveMusic(sonos)
     val household = rememberHouseholdGlance(homeConnect, homeConnectService, grohe, mova)
-    if (music.isEmpty() && household.isEmpty()) return
+    // Auto lädt oder kommt mit dem Navi heim: eigene Karte zwischen Musik und Haushalt
+    val charging = app.raum.ui.energy.showCarGlance(energy)
+    if (music.isEmpty() && household.isEmpty() && !charging) return
     SkySection(stringResource(R.string.overview_active), top = 26.dp)
     Row(Modifier.fillMaxWidth().height(196.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         // Fehlt eine Seite, bleibt die andere so breit wie im Paar und links bündig
         if (music.isNotEmpty()) MusicGlanceCard(music, sonos, Modifier.weight(1.36f).fillMaxHeight(), onOpenMusic)
+        if (charging) app.raum.ui.energy.CarGlanceCard(energy, Modifier.weight(1f).fillMaxHeight(), onOpenEnergy)
         if (household.isNotEmpty()) HouseholdGlanceCard(household, Modifier.weight(1f).fillMaxHeight(), onOpenAppliance)
         if (music.isEmpty()) Spacer(Modifier.weight(1.36f))
         if (household.isEmpty()) Spacer(Modifier.weight(1f))

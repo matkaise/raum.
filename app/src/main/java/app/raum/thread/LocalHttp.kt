@@ -22,23 +22,36 @@ object LocalHttp {
         else -> false
     }
 
-    fun get(host: InetAddress, port: Int, path: String, accept: String, timeoutMs: Int = 3000): Response? {
+    fun get(host: InetAddress, port: Int, path: String, accept: String, timeoutMs: Int = 3000): Response? =
+        runCatching { request(host, port, "GET", path, accept, timeoutMs = timeoutMs) }.getOrNull()
+
+    /**
+     * Anfrage ins lokale Netz (GET/POST). Wirft bei Verbindungsfehlern; [maxBytes] begrenzt die gelesene Antwort
+     * (Verlaufsdaten des Stromzählers sind über ein Jahr gut 2 MB groß).
+     */
+    fun request(
+        host: InetAddress, port: Int, method: String, path: String, accept: String,
+        headers: Map<String, String> = emptyMap(), body: ByteArray? = null, timeoutMs: Int = 3000, maxBytes: Int = 64 * 1024,
+    ): Response {
         require(isLocal(host)) { "only local addresses" }
-        return runCatching {
-            Socket().use { socket ->
-                socket.connect(InetSocketAddress(host, port), timeoutMs)
-                socket.soTimeout = timeoutMs
-                val hostHeader = if (host is Inet6Address) "[${host.hostAddress?.substringBefore('%')}]" else host.hostAddress
-                val request = "GET $path HTTP/1.1\r\nHost: $hostHeader:$port\r\nAccept: $accept\r\nConnection: close\r\n\r\n"
-                socket.getOutputStream().apply { write(request.toByteArray()); flush() }
-                parse(socket.getInputStream())
+        Socket().use { socket ->
+            socket.connect(InetSocketAddress(host, port), timeoutMs)
+            socket.soTimeout = timeoutMs
+            val hostHeader = if (host is Inet6Address) "[${host.hostAddress?.substringBefore('%')}]" else host.hostAddress
+            val head = buildString {
+                append("$method $path HTTP/1.1\r\nHost: $hostHeader:$port\r\nAccept: $accept\r\nConnection: close\r\n")
+                headers.forEach { (k, v) -> append("$k: $v\r\n") }
+                if (body != null || method == "POST") append("Content-Length: ${body?.size ?: 0}\r\n")
+                append("\r\n")
             }
-        }.getOrNull()
+            socket.getOutputStream().apply { write(head.toByteArray()); body?.let(::write); flush() }
+            return parse(socket.getInputStream(), maxBytes) ?: throw java.io.IOException("malformed response")
+        }
     }
 
     /** Antwort lesen: Statuszeile, Kopfzeilen, Rumpf (Content-Length, chunked oder bis Verbindungsende). */
-    internal fun parse(input: InputStream): Response? {
-        val all = input.readBytesLimited(64 * 1024)
+    internal fun parse(input: InputStream, maxBytes: Int = 64 * 1024): Response? {
+        val all = input.readBytesLimited(maxBytes)
         val headerEnd = all.indexOf("\r\n\r\n")
         if (headerEnd < 0) return null
         val head = all.copyOfRange(0, headerEnd).decodeToString().split("\r\n")

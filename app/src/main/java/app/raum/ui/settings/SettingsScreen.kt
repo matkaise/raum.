@@ -46,6 +46,7 @@ import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Speaker
+import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.material.icons.outlined.WaterDrop
@@ -117,6 +118,7 @@ enum class SettingsSection(@StringRes val titleRes: Int, val icon: ImageVector, 
     GROHE(R.string.settings_grohe, Icons.Outlined.WaterDrop, SettingsGroup.SERVICES),
     MOVA(R.string.settings_mova, Icons.Outlined.SmartToy, SettingsGroup.SERVICES),
     SONOS(R.string.settings_sonos, Icons.Outlined.Speaker, SettingsGroup.SERVICES),
+    ENERGY(R.string.settings_energy, Icons.Outlined.Bolt, SettingsGroup.SERVICES),
     SHARE(R.string.settings_share, Icons.Outlined.Share, SettingsGroup.SERVICES),
     AGENTS(R.string.settings_agents, Icons.Outlined.AutoAwesome, SettingsGroup.SERVICES),
     MATTER(R.string.settings_matter, Icons.Outlined.DeviceHub, SettingsGroup.SYSTEM),
@@ -194,6 +196,7 @@ fun SettingsScreen(
                         SettingsSection.GROHE -> GroheSection()
                         SettingsSection.MOVA -> MovaSection()
                         SettingsSection.SONOS -> SonosSection()
+                        SettingsSection.ENERGY -> EnergySection()
                         SettingsSection.MATTER -> ThreadSection(advanced = { MatterAdvanced(viewModel) })
                         SettingsSection.SECURITY -> SecurityCard(appliance, onOpenMaintenance)
                         SettingsSection.ABOUT -> AboutSection()
@@ -250,6 +253,7 @@ private fun status(s: SettingsSection, state: HomeUiState, vm: SettingsViewModel
     SettingsSection.GROHE -> SectionStatus(groheSummary())
     SettingsSection.MOVA -> SectionStatus(movaSummary())
     SettingsSection.SONOS -> SectionStatus(sonosSummary())
+    SettingsSection.ENERGY -> SectionStatus(energySummary())
     SettingsSection.SHARE -> SectionStatus(shareSummary())
     SettingsSection.AGENTS -> SectionStatus(agentsSummary())
     SettingsSection.MATTER -> threadStatus().let { (text, problem) -> SectionStatus(text, problem) }
@@ -605,7 +609,7 @@ private fun AboutSection() {
         val g = LocalGlass.current
         listOf(
             R.string.settings_license_geonames, R.string.settings_license_open_meteo, R.string.settings_license_met,
-            R.string.settings_license_home_connect, R.string.settings_license_grohe, R.string.settings_license_mova, R.string.settings_license_sonos,
+            R.string.settings_license_home_connect, R.string.settings_license_grohe, R.string.settings_license_mova, R.string.settings_license_sonos, R.string.settings_license_car_model, R.string.settings_license_filament,
         ).forEach { Text(stringResource(it), color = g.ink, fontSize = 15.sp) }
     }
 }

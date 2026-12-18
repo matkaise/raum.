@@ -157,7 +157,7 @@ val appModule = module {
 
     // --- Stabilisierung (M7) ---
     single { BackupService(get(), get(), get(), get(), get()) }
-    single { ResetService(androidContext(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get<app.raum.data.preferences.TabOrderStore>(), agents = get(), calendar = get()) }
+    single { ResetService(androidContext(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get<app.raum.data.preferences.TabOrderStore>(), agents = get(), calendar = get(), energy = get()) }
     single { UpdateInstaller(androidContext(), get(), get()) }
 
     // --- Erstinbetriebnahme ---
@@ -254,7 +254,15 @@ val appModule = module {
         )
     }
 
-    single { CoreStartup(get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), calendar = get()) }
+    // Energie: Wallbox/Auto und Stromzähler im Heimnetz (ab Werk aus – erst mit eingetragenen Adressen)
+    single {
+        app.raum.energy.EnergyService(
+            settings = app.raum.energy.EnergyPrefs(androidContext()), transport = app.raum.energy.LocalEnergyTransport(),
+            log = get(), strings = get(), network = get(),
+        )
+    }
+
+    single { CoreStartup(get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), calendar = get(), energy = get()) }
 
     single { DeviceService(get(), get(), get(), get(), get(), get()) }
     // Haushaltsgeräte in Szenen (Home Connect, MOVA)

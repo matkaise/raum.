@@ -31,6 +31,8 @@ import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.outlined.Bolt
 import app.raum.sonos.SonosService
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
@@ -118,6 +120,7 @@ private enum class TopLevel(val route: String, @StringRes val shortLabelRes: Int
     ROOMS("rooms", R.string.nav_rooms, Icons.Outlined.MeetingRoom, Icons.Filled.MeetingRoom),
     SCENES("scenes", R.string.nav_scenes, Icons.Outlined.WbTwilight, Icons.Filled.WbTwilight),
     HOUSEHOLD("household", R.string.nav_household, Icons.Outlined.Kitchen, Icons.Filled.Kitchen),
+    ENERGY("energy", R.string.nav_energy, Icons.Outlined.Bolt, Icons.Filled.Bolt),
     MUSIC("music", R.string.nav_music, Icons.Outlined.MusicNote, Icons.Filled.MusicNote),
     DEVICES("devices", R.string.nav_devices, Icons.Outlined.Devices, Icons.Filled.Devices),
     AUTOMATIONS("automations", R.string.nav_automations_short, Icons.Outlined.AutoMode, Icons.Filled.AutoMode),
@@ -143,6 +146,7 @@ fun RaumApp(
     mova: app.raum.mova.MovaService = koinInject(),
     sonos: SonosService = koinInject(),
     calendar: app.raum.calendar.CalendarService = koinInject(),
+    energy: app.raum.energy.EnergyService = koinInject(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val pendingScenes by viewModel.pendingScenes.collectAsStateWithLifecycle()
@@ -151,6 +155,7 @@ fun RaumApp(
     val movaState by mova.state.collectAsStateWithLifecycle()
     val calendarActive by remember(calendar) { calendar.state.map { it.active }.distinctUntilChanged() }.collectAsStateWithLifecycle(initialValue = calendar.state.value.active)
     // Nur „gefunden ja/nein“ – sonst würde die ganze App bei jeder Sonos-Abfrage neu zusammengesetzt
+    val energyState by energy.state.collectAsStateWithLifecycle()
     val sonosActive by remember(sonos) { sonos.state.map { it.active }.distinctUntilChanged() }.collectAsStateWithLifecycle(initialValue = false)
     val openMusicGroup by requests.openMusicGroup.collectAsStateWithLifecycle()
     val openAppliance by requests.openAppliance.collectAsStateWithLifecycle()
@@ -232,6 +237,8 @@ fun RaumApp(
                     TopLevel.MUSIC.takeUnless { sonosActive },
                     // „Kalender“ erst, wenn iCloud oder ein Link verbunden ist
                     TopLevel.CALENDAR.takeUnless { calendarActive },
+                    // „Energie“ erst, wenn Wallbox oder Stromzähler eingetragen sind
+                    TopLevel.ENERGY.takeUnless { energyState.active },
                 ),
                 onNavigate = { navController.navigateTopLevel(it) },
             )
@@ -262,7 +269,7 @@ fun RaumApp(
                             dayBand = { app.raum.ui.calendar.TodayBand(sky, onOpen = { navController.navigateTopLevel(TopLevel.CALENDAR) }) },
                             activeRow = {
                                 app.raum.ui.overview.ActiveRow(
-                                    sonos, household, homeConnect, groheState, movaState,
+                                    sonos, household, homeConnect, groheState, movaState, energyState,
                                     onOpenMusic = { groupId ->
                                         requests.openMusicGroup.value = groupId
                                         navController.navigateTopLevel(TopLevel.MUSIC)
@@ -271,6 +278,7 @@ fun RaumApp(
                                         requests.openAppliance.value = haId
                                         navController.navigateTopLevel(TopLevel.HOUSEHOLD)
                                     },
+                                    onOpenEnergy = { navController.navigateTopLevel(TopLevel.ENERGY) },
                                 )
                             },
                         )
@@ -338,6 +346,9 @@ fun RaumApp(
                             onRequestHandled = { requests.openMusicGroup.value = null },
                             onOpenSettings = { requests.openSettings.value = "SONOS" },
                         )
+                    }
+                    composable(TopLevel.ENERGY.route) {
+                        app.raum.ui.energy.EnergyScreen(onOpenSettings = { requests.openSettings.value = "ENERGY" })
                     }
                     composable(TopLevel.CALENDAR.route) {
                         app.raum.ui.calendar.CalendarScreen(onOpenSettings = { requests.openSettings.value = "CALENDAR" })

@@ -119,6 +119,10 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     // QR-Code für Multi-Admin-Kopplung (Apache-2.0)
     implementation(libs.zxing.core)
+    // 3D-Ansicht des Autos auf der Seite „Energie“ (Google Filament, Apache-2.0)
+    implementation(libs.filament.android)
+    implementation(libs.filament.gltfio)
+    implementation(libs.filament.utils)
     // Matter-SDK (connectedhomeip v1.6.0.0, Apache-2.0), selbst gebaut – tools/build-matter-sdk.sh
     implementation(fileTree("libs/matter") { include("*.jar") })
     implementation(libs.androidx.room.runtime)

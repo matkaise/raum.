@@ -47,6 +47,7 @@ class ResetService(
     private val tabOrders: app.raum.data.preferences.TabOrderStore? = null,
     private val agents: app.raum.agent.AgentService? = null,
     private val calendar: app.raum.calendar.CalendarService? = null,
+    private val energy: app.raum.energy.EnergyService? = null,
 ) {
     /**
      * Übergabe, Schritt 1: allen anderen Apps (Apple Home, Google Home …) den Zugriff auf alle Geräte entziehen –
@@ -91,6 +92,8 @@ class ResetService(
         mova.clearAll()
         // iCloud-Zugang, Kalender-Links und Termine gehören den bisherigen Bewohnern
         calendar?.clearAll()
+        // Adressen von Wallbox und Stromzähler gehören zum alten Heimnetz
+        energy?.clearAll()
         // Gemerkte Lautsprecher-Adressen gehören zum alten Netz
         sonos.clearAll()
         // Reihenfolge der Leisten: neue Bewohner beginnen mit der Standardfolge

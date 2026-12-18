@@ -60,6 +60,7 @@ class CoreStartup(
     private val sonos: app.raum.sonos.SonosService,
     private val agents: app.raum.agent.AgentService,
     private val calendar: app.raum.calendar.CalendarService? = null,
+    private val energy: app.raum.energy.EnergyService? = null,
 ) {
     private val _step = MutableStateFlow(StartupStep.DATABASE)
     /** Fortschritt für den Startbildschirm (SYS-008). */
@@ -98,6 +99,7 @@ class CoreStartup(
             grohe.start(scope)
             mova.start(scope)
             calendar?.start(scope)
+            energy?.start(scope)
             sonos.start(scope)
             bridgeSync.start(scope)
             agents.start(scope)
