@@ -120,7 +120,10 @@ fun MusicGlanceCard(groups: List<SonosGroup>, service: SonosService, modifier: M
                         Box(Modifier.fillMaxWidth(f).height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color.White))
                     }
                 }
-                Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                // Neben einer dritten Karte (Auto lädt) ist kein Platz für die Lautstärke – dann nur Titel-Tasten
+                androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+                val roomForVolume = maxWidth >= 330.dp
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     val transport = p.hasContent && p.source != PlaySource.LINE_IN
                     DarkButton(Icons.Outlined.SkipPrevious, stringResource(R.string.sonos_previous), 46.dp, enabled = transport && p.canPrevious) { scope.launch { service.previous(group.id) } }
                     val icon = when { !p.playing -> Icons.Outlined.PlayArrow; p.canPause -> Icons.Outlined.Pause; else -> Icons.Outlined.Stop }
@@ -128,11 +131,12 @@ fun MusicGlanceCard(groups: List<SonosGroup>, service: SonosService, modifier: M
                     DarkButton(Icons.Outlined.SkipNext, stringResource(R.string.sonos_next), 46.dp, enabled = transport && p.canNext) { scope.launch { service.next(group.id) } }
                     Spacer(Modifier.weight(1f))
                     val vol = group.volume
-                    if (vol != null) {
+                    if (vol != null && roomForVolume) {
                         DarkButton(Icons.Outlined.Remove, stringResource(R.string.sonos_volume_down), 40.dp) { scope.launch { service.setGroupVolume(group.id, (vol - 5).coerceAtLeast(0)) } }
                         VolumeRing(vol)
                         DarkButton(Icons.Outlined.Add, stringResource(R.string.sonos_volume_up), 40.dp) { scope.launch { service.setGroupVolume(group.id, (vol + 5).coerceAtMost(100)) } }
                     }
+                }
                 }
             }
         }

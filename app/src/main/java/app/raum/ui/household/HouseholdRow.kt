@@ -36,6 +36,8 @@ fun rememberHouseholdGlance(
 
 /** Wie viele Geräte die Leiste zeigt; der Rest steht als „+n“ daneben. */
 private const val MAX_RINGS = 6
+private val RING_WIDTH = 68.dp
+private val MORE_WIDTH = 32.dp
 
 /**
  * Übersicht: Haushaltskarte (Entwurf „raum. Übersicht Redesign“). Oben das Wichtigste – was läuft, sonst was fertig
@@ -67,8 +69,12 @@ fun HouseholdGlanceCard(entries: List<HouseholdEntry>, modifier: Modifier, onOpe
             Text(pluralStringResource(R.plurals.hc_all_ready, ready, ready), color = g.soft, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp))
         }
         Spacer(Modifier.weight(1f))
+        // So viele Ringe wie hineinpassen – neben Musik und Auto wird die Karte schmaler, sonst ragen sie über den Rand
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val all = (maxWidth / RING_WIDTH).toInt()
+        val shownCount = minOf(MAX_RINGS, if (entries.size > all) ((maxWidth - MORE_WIDTH) / RING_WIDTH).toInt() else all).coerceAtLeast(1)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
-            entries.take(MAX_RINGS).forEach { e ->
+            entries.take(shownCount).forEach { e ->
                 Column(
                     Modifier.width(66.dp).clip(RoundedCornerShape(16.dp)).clickable { onOpen(e.id) }.padding(vertical = 2.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -82,9 +88,10 @@ fun HouseholdGlanceCard(entries: List<HouseholdEntry>, modifier: Modifier, onOpe
                     )
                 }
             }
-            if (entries.size > MAX_RINGS) {
-                Text("+${entries.size - MAX_RINGS}", color = g.soft, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 18.dp))
+            if (entries.size > shownCount) {
+                Text("+${entries.size - shownCount}", color = g.soft, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, modifier = Modifier.padding(top = 18.dp))
             }
+        }
         }
     }
 }
