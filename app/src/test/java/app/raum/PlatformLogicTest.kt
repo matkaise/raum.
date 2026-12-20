@@ -123,6 +123,24 @@ class PlatformLogicTest {
     }
 
     @Test
+    fun `turnOff from outside really turns off only where allowed`() = runTest {
+        // Einstellung „Bildschirmschoner“ gilt nur für den Ruhezustand – „aus“ von außen meint aus
+        val owner = DisplayFixture(this, DisplaySettings(sleepAction = SleepAction.SCREENSAVER), canTurnOff = true)
+        runCurrent()
+        owner.controller.turnOff(); runCurrent()
+        assertEquals(DisplayMode.OFF, owner.controller.mode.value)
+        owner.controller.wake(); runCurrent()
+        assertEquals(DisplayMode.ACTIVE, owner.controller.mode.value)
+        owner.controller.screensaver(); runCurrent()
+        assertEquals(DisplayMode.SCREENSAVER, owner.controller.mode.value)
+
+        val plain = DisplayFixture(this, DisplaySettings(), canTurnOff = false)
+        runCurrent()
+        plain.controller.turnOff(); runCurrent()
+        assertEquals(DisplayMode.SCREENSAVER, plain.controller.mode.value)
+    }
+
+    @Test
     fun `display sleeps after timeout and wakes on proximity`() = runTest {
         val f = DisplayFixture(this, DisplaySettings(sleepAfterSeconds = 60))
         runCurrent()

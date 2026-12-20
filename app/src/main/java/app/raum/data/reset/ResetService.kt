@@ -48,6 +48,7 @@ class ResetService(
     private val agents: app.raum.agent.AgentService? = null,
     private val calendar: app.raum.calendar.CalendarService? = null,
     private val energy: app.raum.energy.EnergyService? = null,
+    private val panelApi: app.raum.panelapi.PanelApiService? = null,
 ) {
     /**
      * Übergabe, Schritt 1: allen anderen Apps (Apple Home, Google Home …) den Zugriff auf alle Geräte entziehen –
@@ -73,6 +74,8 @@ class ResetService(
         settings.setBridgeExcluded(emptySet())
         // KI-Assistenten: Zugänge und offene Vorschläge gehören den bisherigen Bewohnern; Server aus
         agents?.reset()
+        // Lokale Schnittstelle (Home Assistant & Co.): ebenso
+        panelApi?.reset()
         // 1. Eigene Matter-Fabric auflösen (RST-002) – vor dem Löschen der Daten.
         controller.resetFabric()
 

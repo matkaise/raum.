@@ -49,6 +49,7 @@ import app.raum.platform.SystemCheck
 import app.raum.ui.devices.CommissioningViewModel
 import app.raum.ui.settings.SettingsViewModel
 import app.raum.ui.settings.AgentsViewModel
+import app.raum.ui.settings.PanelApiViewModel
 import app.raum.ui.proposals.ProposalsViewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -157,7 +158,7 @@ val appModule = module {
 
     // --- Stabilisierung (M7) ---
     single { BackupService(get(), get(), get(), get(), get()) }
-    single { ResetService(androidContext(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get<app.raum.data.preferences.TabOrderStore>(), agents = get(), calendar = get(), energy = get()) }
+    single { ResetService(androidContext(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get<app.raum.data.preferences.TabOrderStore>(), agents = get(), calendar = get(), energy = get(), panelApi = get()) }
     single { UpdateInstaller(androidContext(), get(), get()) }
 
     // --- Erstinbetriebnahme ---
@@ -262,7 +263,7 @@ val appModule = module {
         )
     }
 
-    single { CoreStartup(get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), calendar = get(), energy = get()) }
+    single { CoreStartup(get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), calendar = get(), energy = get(), panelApi = get()) }
 
     single { DeviceService(get(), get(), get(), get(), get(), get()) }
     // Haushaltsgeräte in Szenen (Home Connect, MOVA)
@@ -327,8 +328,35 @@ val appModule = module {
         )
     }
 
+    // Lokale Schnittstelle für Hausautomationen (Home Assistant & Co.): Display schalten, Sensoren lesen
+    single {
+        val settings = get<SettingsStore>()
+        val strings = get<Strings>()
+        val locale = get<LocaleController>()
+        val context = androidContext()
+        val clients = app.raum.agent.AgentClientStore(app.raum.agent.AgentPrefsStore(context, "raum_panel_api"))
+        val pairing = app.raum.agent.AgentPairing(clients)
+        val control = app.raum.panelapi.DisplayPanelControl(get(), get(), strings)
+        val template by lazy { context.assets.open(app.raum.panelapi.PanelApiPage.ASSET).bufferedReader().use { it.readText() } }
+        val limiter = app.raum.agent.RequestLimiter()
+        app.raum.panelapi.PanelApiService(
+            enabled = settings.panelApiEnabled,
+            setEnabledPref = settings::setPanelApiEnabled,
+            clients = clients,
+            pairing = pairing,
+            router = {
+                app.raum.panelapi.PanelApiRouter(
+                    clients, pairing,
+                    page = { app.raum.panelapi.PanelApiPage.render(template, strings, locale.locale().language) },
+                    limiter = limiter, panel = control,
+                )
+            },
+        )
+    }
+
     viewModelOf(::HomeViewModel)
     viewModelOf(::AgentsViewModel)
+    viewModelOf(::PanelApiViewModel)
     viewModelOf(::ProposalsViewModel)
     viewModelOf(::CommissioningViewModel)
     viewModelOf(::SettingsViewModel)

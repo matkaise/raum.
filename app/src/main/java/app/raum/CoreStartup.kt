@@ -61,6 +61,7 @@ class CoreStartup(
     private val agents: app.raum.agent.AgentService,
     private val calendar: app.raum.calendar.CalendarService? = null,
     private val energy: app.raum.energy.EnergyService? = null,
+    private val panelApi: app.raum.panelapi.PanelApiService? = null,
 ) {
     private val _step = MutableStateFlow(StartupStep.DATABASE)
     /** Fortschritt für den Startbildschirm (SYS-008). */
@@ -103,6 +104,7 @@ class CoreStartup(
             sonos.start(scope)
             bridgeSync.start(scope)
             agents.start(scope)
+            panelApi?.start(scope)
             // Border Router suchen (Statushinweise) – nach den Abos, damit Namensauflösungen nicht konkurrieren
             scope.launch { delay(20_000); thread.scanBriefly() }
             automationEngine.start()

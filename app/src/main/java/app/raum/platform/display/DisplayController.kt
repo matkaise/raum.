@@ -169,6 +169,16 @@ class DisplayController(
     /** Sofort in den Ruhezustand (z. B. Taste „Bildschirm aus“). */
     fun sleepNow() = goToSleep()
 
+    /** Von außen (lokale Schnittstelle): Display wirklich aus; wo das nicht geht, Bildschirmschoner. */
+    fun turnOff() {
+        _mode.value = if (canTurnOff()) DisplayMode.OFF else DisplayMode.SCREENSAVER
+    }
+
+    /** Von außen (lokale Schnittstelle): Bildschirmschoner. */
+    fun screensaver() {
+        _mode.value = DisplayMode.SCREENSAVER
+    }
+
     internal fun tick() {
         learnResting()
         val s = settings.value

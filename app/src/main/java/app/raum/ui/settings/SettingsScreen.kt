@@ -36,6 +36,7 @@ import androidx.compose.material.icons.outlined.DeviceHub
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Kitchen
+import androidx.compose.material.icons.outlined.Lan
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.NightsStay
@@ -121,6 +122,7 @@ enum class SettingsSection(@StringRes val titleRes: Int, val icon: ImageVector, 
     ENERGY(R.string.settings_energy, Icons.Outlined.Bolt, SettingsGroup.SERVICES),
     SHARE(R.string.settings_share, Icons.Outlined.Share, SettingsGroup.SERVICES),
     AGENTS(R.string.settings_agents, Icons.Outlined.AutoAwesome, SettingsGroup.SERVICES),
+    PANEL_API(R.string.settings_panel_api, Icons.Outlined.Lan, SettingsGroup.SERVICES),
     MATTER(R.string.settings_matter, Icons.Outlined.DeviceHub, SettingsGroup.SYSTEM),
     SECURITY(R.string.security_maintenance, Icons.Outlined.Shield, SettingsGroup.SYSTEM),
     LOG(R.string.event_log, Icons.Outlined.ReceiptLong, SettingsGroup.SYSTEM),
@@ -190,6 +192,7 @@ fun SettingsScreen(
                         SettingsSection.REGION -> RegionSection(viewModel)
                         SettingsSection.SHARE -> ShareSection(roomName = { state.roomName(it.roomId) })
                         SettingsSection.AGENTS -> AgentsSection(onOpenProposals)
+                        SettingsSection.PANEL_API -> PanelApiSection()
                         SettingsSection.WEATHER -> WeatherSection(state, viewModel, onOpenRegion = { section = SettingsSection.REGION })
                         SettingsSection.HOME_CONNECT -> HomeConnectSection()
                         SettingsSection.CALENDAR -> CalendarSection()
@@ -256,6 +259,7 @@ private fun status(s: SettingsSection, state: HomeUiState, vm: SettingsViewModel
     SettingsSection.ENERGY -> SectionStatus(energySummary())
     SettingsSection.SHARE -> SectionStatus(shareSummary())
     SettingsSection.AGENTS -> SectionStatus(agentsSummary())
+    SettingsSection.PANEL_API -> SectionStatus(panelApiSummary())
     SettingsSection.MATTER -> threadStatus().let { (text, problem) -> SectionStatus(text, problem) }
     SettingsSection.SECURITY -> {
         val pinSet by appliance.pinSet.collectAsStateWithLifecycle()

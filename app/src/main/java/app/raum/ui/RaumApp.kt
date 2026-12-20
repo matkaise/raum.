@@ -406,6 +406,7 @@ fun RaumApp(
 
     // KI-Assistent möchte sich verbinden – auf jedem Bildschirm bestätigen
     app.raum.ui.proposals.AgentPairingDialog()
+    app.raum.ui.settings.PanelApiPairingDialog()
 
     val detailDevice = detailDeviceId?.let { id -> state.devices.firstOrNull { it.id.toString() == id } }
     if (detailDevice != null) {

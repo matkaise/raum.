@@ -129,6 +129,14 @@ class SettingsStore(context: Context) : app.raum.data.weather.WeatherPrefs, app.
         _agentsEnabled.value = enabled
     }
 
+    private val _panelApiEnabled = MutableStateFlow(prefs.getBoolean(KEY_PANEL_API, false))
+    /** Lokale Schnittstelle für Hausautomationen (z. B. Home Assistant) – ab Werk aus. */
+    val panelApiEnabled: StateFlow<Boolean> = _panelApiEnabled.asStateFlow()
+    fun setPanelApiEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_PANEL_API, enabled).apply()
+        _panelApiEnabled.value = enabled
+    }
+
     private val _bridgeExcluded = MutableStateFlow(
         prefs.getStringSet(KEY_BRIDGE_EXCLUDED, emptySet()).orEmpty().mapNotNull { runCatching { UUID.fromString(it) }.getOrNull() }.toSet()
     )
@@ -279,6 +287,7 @@ class SettingsStore(context: Context) : app.raum.data.weather.WeatherPrefs, app.
         const val KEY_MATTER_MODE = "matter_mode"
         const val KEY_BRIDGE = "bridge_enabled"
         const val KEY_AGENTS = "agents_enabled"
+        const val KEY_PANEL_API = "panel_api_enabled"
         const val KEY_BRIDGE_EXCLUDED = "bridge_excluded"
         const val KEY_OUTDOOR_SENSOR = "outdoor_sensor"
         const val KEY_SLEEP_AFTER = "display_sleep_after"

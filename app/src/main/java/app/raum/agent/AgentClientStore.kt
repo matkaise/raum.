@@ -129,8 +129,8 @@ class AgentClientStore(
 }
 
 /** Eigene Datei, damit Reset sie vollständig leeren kann. */
-class AgentPrefsStore(context: Context) : KeyValueStore {
-    private val prefs = context.getSharedPreferences("raum_agents", Context.MODE_PRIVATE)
+class AgentPrefsStore(context: Context, fileName: String = "raum_agents") : KeyValueStore {
+    private val prefs = context.getSharedPreferences(fileName, Context.MODE_PRIVATE)
     override fun getString(key: String): String? = prefs.getString(key, null)
 
     @SuppressLint("ApplySharedPref")
