@@ -1,6 +1,7 @@
 package app.raum.matter.chip
 
 import app.raum.domain.models.BatteryCapability
+import app.raum.domain.models.BridgedInfo
 import app.raum.domain.models.Capability
 import app.raum.domain.models.ContactSensorCapability
 import app.raum.domain.models.CoverCapability
@@ -64,6 +65,7 @@ object ClusterMapper {
         Cluster.ON_OFF, Cluster.LEVEL_CONTROL, Cluster.COLOR_CONTROL, Cluster.THERMOSTAT, Cluster.WINDOW_COVERING,
         Cluster.BOOLEAN_STATE, Cluster.OCCUPANCY_SENSING, Cluster.TEMPERATURE_MEASUREMENT, Cluster.RELATIVE_HUMIDITY,
         Cluster.POWER_SOURCE, Cluster.ELECTRICAL_POWER_MEASUREMENT, Cluster.ELECTRICAL_ENERGY_MEASUREMENT,
+        Cluster.BRIDGED_DEVICE_BASIC_INFORMATION, // Namen der Geräte hinter einer Bridge, folgt Umbenennungen
     )
 
     /** Einmal gelesen nach dem Koppeln bzw. beim Start. */
@@ -150,6 +152,22 @@ object ClusterMapper {
     )
 
     /**
+     * Angaben der Bridge zum Gerät an [ep]; null = kein Gerät hinter einer Bridge. Bei zusammengesetzten Geräten
+     * stehen sie am übergeordneten Endpunkt, der [ep] in seiner PartsList führt.
+     */
+    fun bridged(n: NodeData, ep: Int): BridgedInfo? {
+        val candidates = n.endpointsWith(Cluster.BRIDGED_DEVICE_BASIC_INFORMATION)
+        val source = candidates.firstOrNull { it == ep } ?: candidates.firstOrNull { parent ->
+            (n[parent, Cluster.DESCRIPTOR, Attr.PARTS_LIST] as? List<*>).orEmpty().any { it == ep.toLong() }
+        } ?: return null
+        fun text(attr: Long) = (n[source, Cluster.BRIDGED_DEVICE_BASIC_INFORMATION, attr] as? String)?.trim()?.takeIf { it.isNotEmpty() }
+        return BridgedInfo(text(Attr.NODE_LABEL), text(Attr.VENDOR_NAME), text(Attr.PRODUCT_NAME))
+    }
+
+    /** Name des Hauptgeräts: hinter einer Bridge der Name der Lampe, nicht der der Bridge. */
+    fun label(n: NodeData, primary: Int?): String? = primary?.let { bridged(n, it)?.label } ?: info(n).nodeLabel
+
+    /**
      * @param primary Endpunkt des Hauptkanals (fest gebunden, siehe [PrimaryEndpoints]); fehlt er inzwischen, hat das
      *   Hauptgerät keine Schaltfunktion mehr – es springt nicht auf einen anderen Endpunkt.
      */
@@ -191,7 +209,7 @@ object ClusterMapper {
         if (primary == null) return emptyList()
         return n.endpointsWith(Cluster.ON_OFF).filter { it != primary && isChannel(n, it) }.map { ep ->
             val cap: Capability = if (isLight(n, ep)) light(n, ep) else switch(n, ep, anyMeter = false)
-            DeviceChannel(ep, listOf(cap))
+            DeviceChannel(ep, listOf(cap), bridged(n, ep))
         }
     }
 

@@ -384,7 +384,7 @@ class ChipMatterController(
                 lastSeenAt = lastSeen[node],
                 vendorName = info?.vendorName,
                 productName = info?.productName,
-                label = info?.nodeLabel,
+                label = data?.let { ClusterMapper.label(it, primaries.resolve(node, it)) },
                 network = data?.let(ClusterMapper::network),
                 channels = data?.let { ClusterMapper.channels(it, primaries.resolve(node, it)) }.orEmpty(),
             )
@@ -544,7 +544,7 @@ class ChipMatterController(
             nodeId = nodeId,
             vendorName = info?.vendorName,
             productName = info?.productName,
-            suggestedName = info?.nodeLabel ?: info?.productName,
+            suggestedName = nodeData[nodeId]?.let { ClusterMapper.label(it, primaries.resolve(nodeId, it)) } ?: info?.productName,
         )
     }
 

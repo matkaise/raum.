@@ -467,6 +467,28 @@ class ClusterMapperTest {
         assertTrue(ClusterMapper.channels(node(*onOff(1, DeviceType.ON_OFF_PLUG, true))).isEmpty())
     }
 
+    @Test fun `Lampen hinter einer Bridge tragen ihren eigenen Namen`() {
+        val info = Cluster.BRIDGED_DEVICE_BASIC_INFORMATION
+        val n = node(
+            at(0, Cluster.BASIC_INFORMATION, Attr.NODE_LABEL) to "Hue Bridge",
+            *onOff(3, DeviceType.DIMMABLE_LIGHT, true), at(3, info, Attr.NODE_LABEL) to "Esstisch",
+            *onOff(4, DeviceType.DIMMABLE_LIGHT, true), at(4, info, Attr.NODE_LABEL) to "Küchen Lampe ",
+            at(4, info, Attr.PRODUCT_NAME) to "Hue color downlight",
+            // zusammengesetztes Gerät: Angaben am übergeordneten Endpunkt 5
+            at(5, info, Attr.NODE_LABEL) to "Flur", at(5, Cluster.DESCRIPTOR, Attr.PARTS_LIST) to listOf(6L),
+            *onOff(6, DeviceType.DIMMABLE_LIGHT, true),
+        )
+        assertEquals("Esstisch", ClusterMapper.label(n, 3))
+        val channels = ClusterMapper.channels(n, primary = 3).associateBy { it.endpoint }
+        assertEquals("Küchen Lampe", channels.getValue(4).bridged?.label)
+        assertEquals("Hue color downlight", channels.getValue(4).bridged?.productName)
+        assertEquals("Flur", channels.getValue(6).bridged?.label)
+        // Mehrkanal-Relais ohne Bridge: weiterhin Kanal desselben Geräts
+        val relay = node(*onOff(1, DeviceType.ON_OFF_PLUG, true), *onOff(2, DeviceType.ON_OFF_PLUG, false))
+        assertNull(ClusterMapper.channels(relay).single().bridged)
+        assertTrue(ClusterMapper.subscriptionPaths(null).any { it.cluster == info })
+    }
+
     @Test fun `Kleinste Helligkeitsstufe wird nicht als 0 Prozent angezeigt`() {
         fun level(raw: Long) = ClusterMapper.capabilities(node(
             at(1, Cluster.DESCRIPTOR, Attr.DEVICE_TYPE_LIST) to types(DeviceType.DIMMABLE_LIGHT),

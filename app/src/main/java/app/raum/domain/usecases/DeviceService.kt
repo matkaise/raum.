@@ -105,7 +105,8 @@ class DeviceService(
     /**
      * Unveränderte Geräte (leerer gespeicherter Name) bekommen Name und Raum abgeleitet: ein Node aus den Angaben des
      * Geräts, ein weiterer Kanal als „<Hauptgerät> · Kanal n“ im Raum des Hauptgeräts – so folgt er dem Namen, den das
-     * Hauptgerät z. B. erst am Ende der Kopplung bekommt.
+     * Hauptgerät z. B. erst am Ende der Kopplung bekommt. Geräte hinter einer Bridge (Hue) sind dagegen eigenständig:
+     * Sie heißen wie in der App der Bridge und bleiben ohne Raum, denn Matter überträgt keine Räume.
      */
     private fun resolve(
         meta: DeviceMetadata,
@@ -120,15 +121,19 @@ class DeviceService(
             return meta.copy(displayName = name)
         }
         val primary = all.firstOrNull { it.matterNodeId == meta.matterNodeId && it.endpointId == null }?.let { resolve(it, all, states) }
+        val bridged = bridgedInfo(st, meta.endpointId)
         val number = all.filter { it.matterNodeId == meta.matterNodeId && it.endpointId != null }
             .mapNotNull { it.endpointId }.sorted().indexOf(meta.endpointId) + 2
         return meta.copy(
-            displayName = strings.get(R.string.device_channel_name, primary?.displayName.orEmpty(), number),
-            roomId = primary?.roomId,
-            vendorName = meta.vendorName ?: primary?.vendorName,
-            productName = meta.productName ?: primary?.productName,
+            displayName = bridged?.label ?: strings.get(R.string.device_channel_name, primary?.displayName.orEmpty(), number),
+            roomId = meta.roomId ?: if (bridged != null) null else primary?.roomId,
+            vendorName = meta.vendorName ?: bridged?.vendorName ?: primary?.vendorName,
+            productName = meta.productName ?: bridged?.productName ?: primary?.productName,
         )
     }
+
+    private fun bridgedInfo(state: app.raum.domain.models.DeviceState?, endpoint: Int?) =
+        state?.channels?.firstOrNull { it.endpoint == endpoint }?.bridged
 
     private fun merge(
         states: Map<ULong, app.raum.domain.models.DeviceState>,
@@ -257,8 +262,10 @@ class DeviceService(
         val stored = repository.deviceMetadata.value.firstOrNull { it.id == device.id }
             ?: DeviceMetadata(device.id, device.matterNodeId, device.displayName, device.roomId,
                 device.vendorName, device.productName, device.favorite, device.endpointId, device.switchAsLight)
-        // Erste Änderung eines unveränderten Geräts: abgeleiteten Namen und Raum festschreiben
-        val current = if (stored.displayName.isBlank()) stored.copy(displayName = device.displayName, roomId = device.roomId) else stored
+        // Erste Änderung eines unveränderten Geräts: abgeleiteten Namen und Raum festschreiben. Nicht bei einem Namen
+        // aus einer Bridge – er folgt der App der Bridge weiter, bis er in raum. geändert wird.
+        val followsBridge = bridgedInfo(controller.devices.value[device.matterNodeId], device.endpointId)?.label != null
+        val current = if (stored.displayName.isBlank() && !followsBridge) stored.copy(displayName = device.displayName, roomId = device.roomId) else stored
         repository.upsertDevice(transform(current))
     }
 }

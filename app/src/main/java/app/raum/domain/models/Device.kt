@@ -44,7 +44,15 @@ data class DeviceState(
  * Ein weiterer Kanal eines Nodes mit eigenem Endpunkt (Mehrkanal-Relais, Leuchte + Steckdose, Bridge mit mehreren
  * Leuchten). raum. zeigt ihn als eigenes Gerät; Befehle gehen an [endpoint].
  */
-data class DeviceChannel(val endpoint: Int, val capabilities: List<Capability>)
+data class DeviceChannel(
+    val endpoint: Int,
+    val capabilities: List<Capability>,
+    /** Eigenständiges Gerät hinter einer fremden Bridge (z. B. Lampe an der Hue Bridge); null = Kanal desselben Geräts. */
+    val bridged: BridgedInfo? = null,
+)
+
+/** Angaben einer Bridge zu einem ihrer Geräte (BridgedDeviceBasicInformation); [label] ist der dort vergebene Name. */
+data class BridgedInfo(val label: String?, val vendorName: String?, val productName: String?)
 
 enum class NetworkTransport { THREAD, WIFI, ETHERNET }
 

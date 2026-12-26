@@ -241,6 +241,33 @@ class DeviceServiceTest {
     }
 
     @Test
+    fun `a lamp behind a bridge keeps its own name and does not inherit the room`() = runTest {
+        val f = fixture()
+        val plug = f.plugWithSecondChannel()
+        fun report(label: String?) = f.controller.addChannel(plug.matterNodeId, 9, listOf(app.raum.domain.models.LightCapability(isOn = true)),
+            app.raum.domain.models.BridgedInfo(label, "Signify", "Hue downlight"))
+        val id = app.raum.domain.models.deviceIdForChannel(plug.matterNodeId, 9)
+        report("Küchen Lampe"); runCurrent()
+        val lamp = f.service.device(id)!!
+        assertEquals("Küchen Lampe", lamp.displayName)
+        assertEquals("Hue downlight", lamp.productName)
+        assertEquals(null, lamp.roomId)
+
+        // Umbenannt in der App der Bridge: raum. zieht mit – auch nachdem hier ein Raum zugewiesen wurde
+        val room = java.util.UUID.randomUUID()
+        f.service.assignRoom(lamp, room); runCurrent()
+        assertEquals(room, f.service.device(id)!!.roomId)
+        report("Spot Herd"); runCurrent()
+        assertEquals("Spot Herd", f.service.device(id)!!.displayName)
+        assertEquals(room, f.service.device(id)!!.roomId)
+
+        // Eigener Name in raum. hat Vorrang
+        f.service.rename(f.service.device(id)!!, "Spot links"); runCurrent()
+        report("Anderer Name"); runCurrent()
+        assertEquals("Spot links", f.service.device(id)!!.displayName)
+    }
+
+    @Test
     fun `storing discovered devices never overwrites names or rooms`() = runTest {
         val f = fixture()
         val plug = f.plugWithSecondChannel()

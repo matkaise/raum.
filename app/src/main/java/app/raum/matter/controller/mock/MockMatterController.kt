@@ -267,10 +267,10 @@ class MockMatterController(
     fun simulateHang(nodeId: ULong, hung: Boolean = true) { if (hung) hungNodes += nodeId else hungNodes -= nodeId }
 
     /** Test/Vorführung: Node bekommt einen weiteren Kanal (z. B. zweites Relais) an [endpoint]. */
-    fun addChannel(nodeId: ULong, endpoint: Int, capabilities: List<Capability>) {
+    fun addChannel(nodeId: ULong, endpoint: Int, capabilities: List<Capability>, bridged: app.raum.domain.models.BridgedInfo? = null) {
         mutate { map ->
             val s = map[nodeId] ?: return@mutate map
-            map + (nodeId to s.copy(channels = s.channels.filterNot { it.endpoint == endpoint } + DeviceChannel(endpoint, capabilities)))
+            map + (nodeId to s.copy(channels = s.channels.filterNot { it.endpoint == endpoint } + DeviceChannel(endpoint, capabilities, bridged)))
         }
     }
 
